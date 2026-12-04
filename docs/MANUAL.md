@@ -148,7 +148,7 @@ An output directory with a fixed outline, one crate per raster scan:
         └── quicklook/total_counts         sum over all MCA channels
 ```
 
-- Scaler names come from the reader. `synthetic` writes `I0`. `ssrl` writes `RingCurrent` and `CHAN{n}SCA{m}`.
+- Scaler names come from the reader. `synthetic` writes `I0`. `ssrl` writes `CHAN{n}SCA{m}`.
 - Scans without a study go under `_unassigned/`. Study and sample folder names keep letters, digits, `.`, `_` and `-`; any other run of characters becomes `_`.
 - `--layout flat` puts crates directly under `<out>` instead.
 - The channel axis `c` is the MCA channel. The energy of channel `n` is `offset_ev + n * gain_ev`. Both values are stored in the image attributes under `xfm.mca`, next to the step size, the channel count and the scaler names.
@@ -286,7 +286,7 @@ Search fields (exact match): `sample_code`, `study`, `beamline`, `energy_kev`, `
 | Part | Family | Content |
 | --- | --- | --- |
 | `mca-0`, `mca-1`, … | array, served by Tiled | the OME-Zarr levels `(c, y, x)` |
-| scaler names from the reader | array, Tiled | `(y, x)`. `synthetic` writes `I0`. `ssrl` writes `RingCurrent` and `CHAN{n}SCA{m}`. |
+| scaler names from the reader | array, Tiled | `(y, x)`. `synthetic` writes `I0`. `ssrl` writes `CHAN{n}SCA{m}`. |
 | `total_counts` | array, Tiled, **designated** | `(y, x)` quicklook |
 | `aims-leaf` | bytes | the aims-leaf record |
 | payload | bytes | `ro-crate-metadata.json` |

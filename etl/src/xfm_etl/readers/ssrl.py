@@ -4,7 +4,8 @@ A scan is ``<scan>_<row>.hdf5`` for rows 1..N plus ``<scan>_MCA.hdf5``, all in o
 directory whose name ends in ``_MCA``. The cube is ``entry/instrument/detector/data``
 stacked as ``(y, x, channel)``. The file stores one spectrum per pixel (middle axis
 length 1). Four Xspress3 channels are present only as ``CHANnSCAm`` attributes, and
-this reader does not sum them.
+this reader does not sum them. ``RingCurrent`` is not kept: it is stored as int8, which
+cannot hold an SSRL ring current (~500 mA), and reads 0 in the files seen so far.
 
 Rows are stacked in file order, frame 0 at column 0. They are not reversed: each row
 restarts ``ImageCounter`` at 1, and the row files have no motor axis that would show
@@ -42,7 +43,6 @@ _SCA = re.compile(r"^CHAN\d+SCA\d+$")
 
 _DATA = "entry/instrument/detector/data"
 _DETECTOR_ATTRS = "entry/instrument/detector/NDAttributes"
-_RING = "entry/instrument/NDAttributes/RingCurrent"
 _TIMESTAMP = "entry/instrument/detector/NDAttributes/TIMESTAMP"
 
 
@@ -162,16 +162,13 @@ def _scaler_names(path: Path) -> list[str]:
     try:
         with h5py.File(path, "r") as handle:
             names = [key for key in handle[_DETECTOR_ATTRS] if _SCA.match(key)]
-            if _RING not in handle:
-                raise ValueError(f"{path} has no {_RING}")
     except OSError as exc:
         raise ValueError(f"{path} is truncated or unreadable") from exc
-    return sorted(names) + ["RingCurrent"]
+    return sorted(names)
 
 
 def _scaler(path: Path, name: str) -> np.ndarray:
-    dataset = _RING if name == "RingCurrent" else f"{_DETECTOR_ATTRS}/{name}"
-    values = _dataset(path, dataset)
+    values = _dataset(path, f"{_DETECTOR_ATTRS}/{name}")
     if values.ndim != 1:
         raise ValueError(f"{path} scaler {name} shape {values.shape} is not 1-D")
     return values

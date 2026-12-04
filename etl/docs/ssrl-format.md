@@ -127,7 +127,7 @@ Per frame, length 239, so they match the map width. Stacked they are `(302, 239)
 | Name in the file | Shape per row | Dtype | Kept as a scaler |
 | --- | --- | --- | --- |
 | `CHAN{1..4}SCA{0..7}` | `(239,)` | float64 | yes, under that name |
-| `RingCurrent` | `(239,)` | int8 | yes |
+| `RingCurrent` | `(239,)` | int8 | no: int8 cannot hold an SSRL ring current (~500 mA); the value is unusable |
 | `CHAN{1..4}ROI{1..16}` | `(239,)` | float64 | no: window integrals, not a raw counter |
 | `CHAN*ROI*HLM` / `LLM` | `(239,)` | int32 | no: constant edges, one value per row file |
 | `ImageCounter` | `(239,)` | int32 | no: 1..239 in every row |
@@ -166,6 +166,7 @@ These were open in the files alone. The reader uses the following, because the c
 - The scan is the NeXus row set plus its `_MCA.hdf5` stack. SMAK maps, images, JPEG, and zip do not match `patterns` (`*_MCA/*.hdf5`).
 - The cube is the float64 `data` array, axis order `(y, x, channel)`, middle axis dropped because its length is 1. The int64 stack is a witness: each row must equal `trunc(spectra)`. It is not the stored cube.
 - Detector elements are not summed. Four channels remain as `CHANnSCAm` scalers.
+- `RingCurrent` is not a scaler. It is stored as int8, which cannot represent ~500 mA, so it cannot be used for normalisation.
 - Rows are not reversed.
 - A missing row, a missing stack, or a non-contiguous index withholds the group. A truncated or inconsistent file raises `ValueError` naming that file.
 - Energy, dwell, step, beam size, offset, gain, operator, and beamline stay empty rather than being taken from the folder name or the SMAK sibling.
@@ -173,7 +174,7 @@ These were open in the files alone. The reader uses the following, because the c
 
 `radGA` does not convert. Its spectra are not in this tree.
 
-The test fixture under `etl/tests/fixtures/ssrl/` is a crop of the real row files (2 rows, 4 frames, all 2048 channels) plus a stack built with the same truncation. It is a piece of a real scan. Review it before any public commit.
+The test fixture under `etl/tests/fixtures/ssrl/SYN_10500_MCA/` is synthetic: `make_fixture.py` writes 2 rows of 4 frames with 2048 channels in the tree, dtypes and attributes above, and a stack built with the same truncation. It holds no measured data.
 
 ## 7. What the crate does not capture
 
