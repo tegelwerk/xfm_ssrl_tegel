@@ -18,9 +18,12 @@ correction, normalisation, or fitting is applied.
 ``TIMESTAMP`` is an areaDetector host time on the EPICS epoch (1990-01-01). The
 scan date is that instant for the first frame. Incident energy is not in the
 row files. It is the number in the directory name, in eV (``RB_10500_MCA`` is
-10.5 keV), and is stored as ``energy_kev``. Dwell, step, beam size, offset,
-gain, operator, and beamline are not in these files and stay empty.
-``study`` stays empty; the pre-ingest converter sets it from the collection.
+10.5 keV), and is stored as ``energy_kev``. The emission energy of MCA channel
+``n`` is ``offset_ev + n * gain_ev``. Those two numbers are the Xspress3
+calibration in SMAK's ``seed_config.cfg`` (PyMca ``zero`` and ``gain``, keV),
+the one that places each K line inside the ROI window stored on these files.
+Dwell, step, beam size, operator, and beamline are not in these files and stay
+empty. ``study`` stays empty; the pre-ingest converter sets it from the collection.
 """
 
 from __future__ import annotations
@@ -45,6 +48,11 @@ _STACK = re.compile(r"^(?P<scan>.+)_MCA\.hdf5$")
 # as ``main`` @energy, in eV. A name without that number leaves energy empty.
 _ENERGY_DIR = re.compile(r"_(\d+(?:\.\d+)?)_MCA$")
 _SCA = re.compile(r"^CHAN\d+SCA\d+$")
+# SMAK pyMcaConfigs/seed_config.cfg [detector], stored by PyMca in keV.
+# Channel n emits at (zero + n * gain) keV. The same scale sits in the ROI
+# windows of the row files (Fe Kα 6404 eV is channel 553, inside 537–577).
+_PYMCA_ZERO_KEV = -0.1384532000883591
+_PYMCA_GAIN_KEV = 0.011837074625792388
 
 _DATA = "entry/instrument/detector/data"
 _DETECTOR_ATTRS = "entry/instrument/detector/NDAttributes"
@@ -138,6 +146,8 @@ def _read_group(files: list[Path]) -> RawScan:
             beamline="",
             experiment_date=_scan_date(rows[0]),
             energy_kev=_energy_kev(rows[0]),
+            mca_offset_ev=_PYMCA_ZERO_KEV * 1000.0,
+            mca_gain_ev=_PYMCA_GAIN_KEV * 1000.0,
             detector_model=_detector_model(rows[0]),
             reader="ssrl",
             raw_files=list(files),

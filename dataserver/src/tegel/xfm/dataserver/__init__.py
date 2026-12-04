@@ -122,6 +122,7 @@ class RawScanReader:
     """Parts of a scan crate, from array headers only (no chunk is read).
 
     - ``mca-<level>``: the OME-Zarr multiscale levels of the MCA cube ``(c, y, x)``
+    - ``energy_ev``: emission energy of each MCA channel, present when the cube is calibrated
     - ``<scaler>``: per-pixel beamline scalers, e.g. ``I0``
     - ``total_counts``: the quicklook sum map, the designated part
     - ``aims-leaf``: the aims-leaf record
@@ -153,6 +154,9 @@ class RawScanReader:
                     _array_part(name, array_dir, designated=(name == "total_counts"),
                                 title=f"{group}/{name}")
                 )
+        energy = image / "energy_ev"
+        if energy.is_dir():
+            parts.append(_array_part("energy_ev", energy, title="emission energy (eV) per MCA channel"))
         record = crate / RECORD_FILE
         if record.is_file():
             parts.append(

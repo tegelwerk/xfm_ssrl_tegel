@@ -66,6 +66,7 @@ def test_omezarr_is_valid_ngff_05_and_counts_are_kept(tmp_path: Path) -> None:
     scales = [d.coordinateTransformations[0].scale for d in multiscale.datasets]
     assert scales[0] == [1.0, 2.0, 2.0] and scales[1] == [1.0, 4.0, 4.0]
     assert group.attrs["xfm"]["mca"]["gain_ev"] == 10.0
+    assert np.allclose(group["energy_ev"][:], np.arange(256) * 10.0)
 
 
 def _validate(record: dict) -> None:

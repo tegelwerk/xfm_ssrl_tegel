@@ -144,6 +144,7 @@ An output directory with a fixed outline, one crate per raster scan:
     ├── aims-leaf.json                     aims-leaf Dataset (see 4.3)
     └── scan.ome.zarr/                     OME-Zarr 0.5 (zarr v3)
         ├── 0, 1, 2, …                     MCA cube (c, y, x); 2x pyramid in y and x, counts summed
+        ├── energy_ev                      emission energy (eV) of each channel on axis c
         ├── scalers/<name>, …              per-pixel beamline scalers; the reader chooses the names
         └── quicklook/total_counts         sum over all MCA channels
 ```
@@ -151,7 +152,7 @@ An output directory with a fixed outline, one crate per raster scan:
 - Scaler names come from the reader. `synthetic` writes `I0`. `ssrl` writes `CHAN{n}SCA{m}`.
 - Scans without a study go under `_unassigned/`. Study and sample folder names keep letters, digits, `.`, `_` and `-`; any other run of characters becomes `_`.
 - `--layout flat` puts crates directly under `<out>` instead.
-- The channel axis `c` is the MCA channel. The energy of channel `n` is `offset_ev + n * gain_ev`. Both values are stored in the image attributes under `xfm.mca`, next to the step size, the channel count and the scaler names.
+- The channel axis `c` is the MCA channel. The emission energy of channel `n` is `offset_ev + n * gain_ev`, stored as the array `energy_ev` of length `c`. Both coefficients are also in the image attributes under `xfm.mca`, next to the step size, the channel count and the scaler names.
 - The scale transforms give the pixel size in micrometres at each level.
 - The beamline files are only read, and they are referenced from the crate by `file:` URI.
 - A crate is written under a temporary name and renamed when it is complete, and `index.csv` is rewritten atomically.
@@ -167,7 +168,7 @@ uv run xfm-etl convert --reader <reader> /beamline/files/... --out /data/xfm/cra
 - `--study` sets the aims-leaf Study (the campaign).
 - `--sample-sheet` is YAML mapping each sample code to aims-leaf `PlantSample` fields. The required ones are `genus`, `species`, `collection_date_time`, `tissue`, `growth_facility` (one of `growth_chamber`, `greenhouse`, `field`, …), `growth_medium` and `developmental_stage`. Without a sheet the record carries a generic aims-leaf `Sample` (`sample_type: tissue`).
 
-> **Status:** `synthetic` makes test scans, one file per scan, with scaler `I0` and beamline `BL2-3`. `ssrl` reads a complete per-row Xspress3 NeXus set: every `<scan>_<row>.hdf5` plus `<scan>_MCA.hdf5` in one `*_MCA` directory (`etl/docs/ssrl-format.md`). Pass that directory to `watch`; `convert` only succeeds when every one of those files is on the command line. Dwell, step, MCA offset and gain, and beamline are not in the row files, so `ssrl` leaves them empty. Incident energy is the eV number in the `*_MCA` directory name (`RB_10500_MCA` is 10.5 keV). A reader returns `RawScan(meta=ScanMeta(...), mca=cube_yxc, scalers={...})` and the writer does the rest.
+> **Status:** `synthetic` makes test scans, one file per scan, with scaler `I0` and beamline `BL2-3`. `ssrl` reads a complete per-row Xspress3 NeXus set: every `<scan>_<row>.hdf5` plus `<scan>_MCA.hdf5` in one `*_MCA` directory (`etl/docs/ssrl-format.md`). Pass that directory to `watch`; `convert` only succeeds when every one of those files is on the command line. Dwell, step, and beamline are not in the row files, so `ssrl` leaves them empty. Incident energy is the eV number in the `*_MCA` directory name (`RB_10500_MCA` is 10.5 keV). Emission energy of channel `n` is `-138.453 + 11.837075 * n` eV, the Xspress3 calibration from SMAK `seed_config.cfg`, written as `energy_ev`. A reader returns `RawScan(meta=ScanMeta(...), mca=cube_yxc, scalers={...})` and the writer does the rest.
 
 ```bash
 uv run xfm-etl watch /data/beamline --reader ssrl --out /data/xfm/crates --stable 0 --once

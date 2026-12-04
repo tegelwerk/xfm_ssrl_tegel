@@ -147,7 +147,7 @@ I0, I1, I2, ICR, OCR, and TIME do exist as planes of the SMAK map. They are not 
 | step size (y, x, µm) | not present. SMAK `xdata` / `ydata` step 0.01 with no unit |
 | beam size (y, x, µm) | not present |
 | detector model | `Quantum Detectors` + `Xspress3` on `detector/NDAttributes` |
-| MCA offset and gain (eV/channel) | not present. ROI edges are channel indices |
+| MCA offset and gain (eV/channel) | not stored in the row files. The reader applies the Xspress3 calibration from SMAK `seed_config.cfg`: offset −138.453 eV, gain 11.837075 eV/channel. Channel `n` is `offset + n * gain`, written as `energy_ev` |
 | date | `TIMESTAMP` as an EPICS-epoch host time. Row 1 frame 0 is 2023-08-21 |
 | operator | not present |
 | beamline | not present. `RingCurrent` source `SR-DI-DCCT-01:SIGNAL` names an SSRL PV, not a beamline id |
@@ -169,8 +169,8 @@ These were open in the files alone. The reader uses the following, because the c
 - `RingCurrent` is not a scaler. It is stored as int8, which cannot represent ~500 mA, so it cannot be used for normalisation.
 - Rows are not reversed.
 - A missing row, a missing stack, or a non-contiguous index withholds the group. A truncated or inconsistent file raises `ValueError` naming that file.
-- Incident energy is the eV number in the `*_MCA` directory name, stored as keV. Dwell, step, beam size, offset, gain, operator, and beamline stay empty. The SMAK sibling is not read.
-- There is no Fe Kα channel index, because offset and gain are absent. A total-counts image can still be made by summing channels.
+- Incident energy is the eV number in the `*_MCA` directory name, stored as keV. Emission energy of channel `n` is `-138.453 + 11.837075 * n` eV. Dwell, step, beam size, operator, and beamline stay empty. The SMAK sibling is not read.
+- Fe Kα (6404 eV) falls at channel 553. A total-counts image is still the sum over channels.
 
 `radGA` does not convert. Its spectra are not in this tree.
 
@@ -182,7 +182,7 @@ The test fixture under `etl/tests/fixtures/ssrl/SYN_10500_MCA/` is synthetic: `m
 - ROI integrals and ROI channel windows.
 - Per-pixel TIMESTAMP and the performance timestamp block.
 - Optical images and JPEG previews.
-- A calibrated energy axis, so no Fe-channel image is generated from the raw cube.
+- An Fe-channel image. The emission axis is stored; the element plane is not generated.
 - Any scan in `radGA`.
 
 Candidate aims-leaf slots the beamline records and `schemas/xfm/raw.yaml` does not have: ring-current PV name, per-channel SCA meanings, ROI window edges, EPICS timestamp array, areaDetector hostname, and the SMAK stage coordinates and ion-chamber names.
@@ -198,7 +198,7 @@ uv run xfm-etl convert --reader ssrl $RAW/radAB/RB_10500_MCA/*.hdf5 --out $OUT -
 uv run xfm-etl watch $RAW --reader ssrl --out $OUT --once --stable 0
 ```
 
-`mca` pixel `[0, 10, :8]` matches row 1 of `Radish_seedB_001_1.hdf5`. The record has detector model `Quantum Detectors Xspress3`, date `2023-08-21`, scan name and sample code `Radish_seedB_001`, energy 10.5 keV from the directory name, and empty dwell, offset, and gain. There are 303 raw files. No Fe-channel image: offset and gain are not in the files. `scratch/seedB_total_counts.png` is the sum over channels. The map shows the seed.
+`mca` pixel `[0, 10, :8]` matches row 1 of `Radish_seedB_001_1.hdf5`. The record has detector model `Quantum Detectors Xspress3`, date `2023-08-21`, scan name and sample code `Radish_seedB_001`, incident energy 10.5 keV from the directory name, and `energy_ev` from offset −138.453 eV and gain 11.837075 eV/channel. Dwell stays empty. There are 303 raw files. `scratch/seedB_total_counts.png` is the sum over channels. The map shows the seed.
 
 `watch` finds one complete scan. `radGA` has nothing that matches. A zstd crate of this scan was about 112 MB, against 1,377,345,970 bytes of raw HDF5 for the rows and the stack.
 

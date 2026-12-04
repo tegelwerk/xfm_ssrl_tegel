@@ -122,6 +122,10 @@ def _write_image(scan: RawScan, path: Path) -> int:
         "scalers": sorted(scan.scalers),
         "quicklook": ["total_counts"],
     }
+    energy = _emission_ev(meta, int(cube.shape[0]))
+    if energy is not None:
+        group.create_array("energy_ev", shape=energy.shape, dtype="float64",
+                           dimension_names=("c",))[...] = energy
     scalers = group.create_group("scalers")
     for name, values in sorted(scan.scalers.items()):
         scalers.create_array(name, shape=values.shape, dtype=values.dtype,
@@ -133,6 +137,14 @@ def _write_image(scan: RawScan, path: Path) -> int:
                        chunks=_chunks2d(total.shape),
                        dimension_names=("y", "x"))[...] = total
     return len(datasets)
+
+
+def _emission_ev(meta: ScanMeta, channels: int) -> np.ndarray | None:
+    """Emission energy of each MCA channel, in eV. ``None`` when uncalibrated."""
+    if meta.mca_offset_ev is None or meta.mca_gain_ev is None:
+        return None
+    index = np.arange(channels, dtype=np.float64)
+    return meta.mca_offset_ev + index * meta.mca_gain_ev
 
 
 def _downsample(cube: np.ndarray) -> np.ndarray:

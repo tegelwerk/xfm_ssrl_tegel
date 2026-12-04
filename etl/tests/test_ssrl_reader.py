@@ -51,8 +51,8 @@ def test_metadata_matches_the_file() -> None:
     assert meta.energy_kev == 10.5
     assert meta.dwell_time_ms is None
     assert meta.step_size_um is None
-    assert meta.mca_offset_ev is None
-    assert meta.mca_gain_ev is None
+    assert meta.mca_offset_ev == pytest.approx(-138.4532000883591)
+    assert meta.mca_gain_ev == pytest.approx(11.837074625792388)
     assert meta.operator is None
     assert meta.beamline == ""
     assert len(meta.raw_files) == 3
@@ -107,6 +107,9 @@ def test_write_scan_keeps_the_cube(tmp_path: Path) -> None:
     assert group["0"].shape == (2048, 2, 4)
     assert group["0"].dtype == np.dtype("float64")
     assert np.array_equal(group["0"][:, 0, 0], scan.mca[0, 0])
+    energy = np.asarray(group["energy_ev"][:])
+    assert energy.shape == (2048,)
+    assert energy[885] == pytest.approx(scan.meta.mca_offset_ev + 885 * scan.meta.mca_gain_ev)
     assert group["scalers/CHAN1SCA0"].shape == (2, 4)
     assert (crate / "aims-leaf.json").is_file()
     assert (crate / "ro-crate-metadata.json").is_file()
