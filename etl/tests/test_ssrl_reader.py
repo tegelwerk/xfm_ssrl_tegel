@@ -48,7 +48,7 @@ def test_metadata_matches_the_file() -> None:
     assert meta.sample_code == "synth_001"
     assert meta.detector_model == "Quantum Detectors Xspress3"
     assert meta.experiment_date == date(2024, 1, 15)
-    assert meta.energy_kev is None
+    assert meta.energy_kev == 10.5
     assert meta.dwell_time_ms is None
     assert meta.step_size_um is None
     assert meta.mca_offset_ev is None

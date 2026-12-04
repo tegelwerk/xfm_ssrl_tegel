@@ -142,7 +142,7 @@ I0, I1, I2, ICR, OCR, and TIME do exist as planes of the SMAK map. They are not 
 
 | ScanMeta field | In the row files |
 | --- | --- |
-| energy | not present. `RB_10500_MCA` and the SMAK attribute `energy = 10500.0` (eV) are outside the row files. Left empty |
+| energy | not inside the row files. The directory name carries it in eV: `RB_10500_MCA` is 10.5 keV. SMAK `main` `@energy` is the same 10500.0 eV. A directory name without `_<eV>_MCA` leaves energy empty |
 | dwell time | not present. Frame spacing is about 50.05 ms and is not stored as a dwell |
 | step size (y, x, µm) | not present. SMAK `xdata` / `ydata` step 0.01 with no unit |
 | beam size (y, x, µm) | not present |
@@ -169,7 +169,7 @@ These were open in the files alone. The reader uses the following, because the c
 - `RingCurrent` is not a scaler. It is stored as int8, which cannot represent ~500 mA, so it cannot be used for normalisation.
 - Rows are not reversed.
 - A missing row, a missing stack, or a non-contiguous index withholds the group. A truncated or inconsistent file raises `ValueError` naming that file.
-- Energy, dwell, step, beam size, offset, gain, operator, and beamline stay empty rather than being taken from the folder name or the SMAK sibling.
+- Incident energy is the eV number in the `*_MCA` directory name, stored as keV. Dwell, step, beam size, offset, gain, operator, and beamline stay empty. The SMAK sibling is not read.
 - There is no Fe Kα channel index, because offset and gain are absent. A total-counts image can still be made by summing channels.
 
 `radGA` does not convert. Its spectra are not in this tree.
@@ -198,7 +198,7 @@ uv run xfm-etl convert --reader ssrl $RAW/radAB/RB_10500_MCA/*.hdf5 --out $OUT -
 uv run xfm-etl watch $RAW --reader ssrl --out $OUT --once --stable 0
 ```
 
-`mca` pixel `[0, 10, :8]` matches row 1 of `Radish_seedB_001_1.hdf5`. The record has detector model `Quantum Detectors Xspress3`, date `2023-08-21`, scan name and sample code `Radish_seedB_001`, and empty energy, dwell, offset, and gain. There are 303 raw files. No Fe-channel image: offset and gain are not in the files. `scratch/seedB_total_counts.png` is the sum over channels. The map shows the seed.
+`mca` pixel `[0, 10, :8]` matches row 1 of `Radish_seedB_001_1.hdf5`. The record has detector model `Quantum Detectors Xspress3`, date `2023-08-21`, scan name and sample code `Radish_seedB_001`, energy 10.5 keV from the directory name, and empty dwell, offset, and gain. There are 303 raw files. No Fe-channel image: offset and gain are not in the files. `scratch/seedB_total_counts.png` is the sum over channels. The map shows the seed.
 
 `watch` finds one complete scan. `radGA` has nothing that matches. A zstd crate of this scan was about 112 MB, against 1,377,345,970 bytes of raw HDF5 for the rows and the stack.
 

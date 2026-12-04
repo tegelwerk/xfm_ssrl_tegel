@@ -16,8 +16,10 @@ The spectrum dataset is float64. ``<scan>_MCA.hdf5`` ``main/mcadata`` is
 correction, normalisation, or fitting is applied.
 
 ``TIMESTAMP`` is an areaDetector host time on the EPICS epoch (1990-01-01). The
-scan date is that instant for the first frame. Energy, dwell, step, beam size,
-offset, gain, operator, and beamline are not in these files and stay empty.
+scan date is that instant for the first frame. Incident energy is not in the
+row files. It is the number in the directory name, in eV (``RB_10500_MCA`` is
+10.5 keV), and is stored as ``energy_kev``. Dwell, step, beam size, offset,
+gain, operator, and beamline are not in these files and stay empty.
 ``study`` stays empty; the pre-ingest converter sets it from the collection.
 """
 
@@ -39,6 +41,9 @@ PATTERNS = ("*_MCA/*.hdf5",)
 
 _ROW = re.compile(r"^(?P<scan>.+)_(?P<row>\d+)\.hdf5$")
 _STACK = re.compile(r"^(?P<scan>.+)_MCA\.hdf5$")
+# The collection directory is ``<name>_<eV>_MCA``. SMAK stores the same number
+# as ``main`` @energy, in eV. A name without that number leaves energy empty.
+_ENERGY_DIR = re.compile(r"_(\d+(?:\.\d+)?)_MCA$")
 _SCA = re.compile(r"^CHAN\d+SCA\d+$")
 
 _DATA = "entry/instrument/detector/data"
@@ -132,6 +137,7 @@ def _read_group(files: list[Path]) -> RawScan:
             sample_code=name,
             beamline="",
             experiment_date=_scan_date(rows[0]),
+            energy_kev=_energy_kev(rows[0]),
             detector_model=_detector_model(rows[0]),
             reader="ssrl",
             raw_files=list(files),
@@ -139,6 +145,13 @@ def _read_group(files: list[Path]) -> RawScan:
         mca=cube,
         scalers=scalers,
     )
+
+
+def _energy_kev(path: Path) -> float | None:
+    match = _ENERGY_DIR.search(path.parent.name)
+    if match is None:
+        return None
+    return float(match.group(1)) / 1000.0
 
 
 def _scan_name(path: Path) -> str:
