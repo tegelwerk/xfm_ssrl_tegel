@@ -1,0 +1,25 @@
+schema_id: https://w3id.org/tegel/xfm/raw
+schema: raw.yaml
+types:
+  text: one exact string
+  date-range: an inclusive pair of dates
+  instrument: a facility subclass and the beamlines that belong to it
+fields:
+  - name: sample_code
+    type: text
+  - name: study
+    type: text
+  - name: energy_kev
+    type: text
+  - name: experiment_date
+    type: date-range
+  - name: instrument
+    type: instrument
+    subclasses:
+      - name: SSRL
+        facility: SSRL
+        beamline:
+          - BL2-3
+          - BL6-2
+          - BL10-2
+          - BL14-3

@@ -1,116 +1,103 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Paper } from "@blueskyproject/finch";
-import { connect, fields, pull, search, type Hit, type SearchField } from "./api";
+import { catalog, fields, saveLink, setup, type SetupSection } from "./api";
 
 export default function SetupPage() {
-  const [url, setUrl] = useState("http://127.0.0.1:8002");
-  const [token, setToken] = useState("");
-  const [inputs, setInputs] = useState<SearchField[]>([]);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [hits, setHits] = useState<Hit[]>([]);
-  const [chosen, setChosen] = useState<Record<string, boolean>>({});
-  const [message, setMessage] = useState("");
+  const [sections, setSections] = useState<SetupSection[]>([]);
+  const [values, setValues] = useState<Record<string, Record<string, string>>>({});
+  const [messages, setMessages] = useState<Record<string, string>>({});
 
-  async function onConnect(event: FormEvent) {
-    event.preventDefault();
-    setMessage("");
-    try {
-      await connect(url, token);
-      const found = await fields();
-      setInputs(found);
-      setMessage("Connected");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Connect failed");
-    }
+  useEffect(() => {
+    setup()
+      .then(async (found) => {
+        setSections(found);
+        const next: Record<string, Record<string, string>> = {};
+        for (const section of found) {
+          next[section.name] = {};
+          for (const field of section.fields) next[section.name][field.name] = field.value;
+        }
+        setValues(next);
+        const status: Record<string, string> = {};
+        if (found.some((section) => section.name === "source" && section.connect)) {
+          try {
+            await fields();
+            status.source = "Connected";
+          } catch (error) {
+            status.source = error instanceof Error ? error.message : "Save failed";
+          }
+        }
+        if (found.some((section) => section.name === "project" && section.connect)) {
+          try {
+            await catalog();
+            status.project = "Connected";
+          } catch (error) {
+            status.project = error instanceof Error ? error.message : "Save failed";
+          }
+        }
+        setMessages(status);
+      })
+      .catch((error: Error) => setMessages({ source: error.message }));
+  }, []);
+
+  function setField(section: string, field: string, value: string) {
+    setValues({
+      ...values,
+      [section]: { ...values[section], [field]: value },
+    });
   }
 
-  async function onSearch(event: FormEvent) {
+  async function onSave(section: SetupSection, event: FormEvent) {
     event.preventDefault();
-    setMessage("");
+    setMessages({ ...messages, [section.name]: "" });
+    const current = values[section.name] || {};
     try {
-      const found = await search(values);
-      setHits(found);
-      setChosen({});
-      setMessage(found.length + " scan(s)");
+      await saveLink({
+        name: section.name,
+        url: current.url || "",
+        token_file: current.token_file || "",
+        records: current.records || "",
+      });
+      setMessages({ ...messages, [section.name]: section.connect ? "Connected" : "Saved" });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Search failed");
-    }
-  }
-
-  async function onPull() {
-    const ids = Object.keys(chosen).filter((id) => chosen[id]);
-    setMessage("");
-    try {
-      await pull(ids);
-      setMessage("Pulled " + ids.length + " scan(s) onto the local server");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Pull failed");
+      setMessages({
+        ...messages,
+        [section.name]: error instanceof Error ? error.message : "Save failed",
+      });
     }
   }
 
   return (
-    <Paper title="Setup" size="full">
-      <form onSubmit={onConnect} style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-        <label>
-          Server
-          <input value={url} onChange={(event) => setUrl(event.target.value)} size={40} />
-        </label>
-        <label>
-          Token
-          <input
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-            type="password"
-            size={40}
-          />
-        </label>
-        <button type="submit">Connect</button>
-      </form>
-      {inputs.length > 0 && (
-        <form onSubmit={onSearch} style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginTop: "1rem" }}>
-          {inputs.map((field) => (
-            <label key={field.name}>
-              {field.label}
-              <input
-                value={values[field.name] || ""}
-                onChange={(event) =>
-                  setValues({ ...values, [field.name]: event.target.value })
-                }
-              />
-            </label>
-          ))}
-          <button type="submit">Search</button>
+    <Paper size="full">
+      {sections.map((section) => (
+        <form
+          key={section.name}
+          className="xfm-setup-section"
+          onSubmit={(event) => onSave(section, event)}
+        >
+          <h3 className="xfm-section-title">{section.title}</h3>
+          {section.description && <p className="xfm-section-note">{section.description}</p>}
+          <div className="xfm-fields">
+            {section.fields.map((field) => (
+              <label
+                key={field.name}
+                className={field.wide ? "xfm-field xfm-field-wide" : "xfm-field"}
+              >
+                {field.label}
+                <input
+                  value={(values[section.name] || {})[field.name] || ""}
+                  onChange={(event) => setField(section.name, field.name, event.target.value)}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="xfm-action-row">
+            <button className="xfm-action" type="submit">
+              Save
+            </button>
+            {messages[section.name] && <p className="xfm-status">{messages[section.name]}</p>}
+          </div>
         </form>
-      )}
-      <p>{message}</p>
-      {hits.length > 0 && (
-        <>
-          <button type="button" onClick={onPull}>
-            Pull selected
-          </button>
-          <table>
-            <tbody>
-              {hits.map((hit) => (
-                <tr key={hit.id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(chosen[hit.id])}
-                      onChange={(event) =>
-                        setChosen({ ...chosen, [hit.id]: event.target.checked })
-                      }
-                    />
-                  </td>
-                  <td>{hit.properties.scan_name || hit.name}</td>
-                  <td>{hit.properties.study}</td>
-                  <td>{hit.properties.energy_kev}</td>
-                  <td>{hit.id}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
+      ))}
     </Paper>
   );
 }

@@ -1,0 +1,36 @@
+sections:
+  - name: source
+    title: Data Server Setup
+    description: Tiled catalog with raw data
+    connect: true
+    fields:
+      - name: url
+        label: Server
+        default: http://127.0.0.1:8002
+      - name: token_file
+        label: Token file
+        wide: true
+  - name: project
+    title: Project Server
+    description: Local tiled server that stores pulled RO-Crates
+    connect: true
+    fields:
+      - name: url
+        label: Server
+        default: http://127.0.0.1:8003
+      - name: token_file
+        label: Token file
+        wide: true
+      - name: records
+        label: RO-Crate directory
+        wide: true
+  - name: action
+    title: Action Server
+    description: A server that will perform compute operations
+    connect: false
+    fields:
+      - name: url
+        label: Server
+      - name: token_file
+        label: Token file
+        wide: true

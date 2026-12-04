@@ -1,4 +1,15 @@
-export type SearchField = { name: string; label: string };
+export type InstrumentSubclass = {
+  name: string;
+  facility: string;
+  beamline: string[];
+};
+
+export type SearchField = {
+  name: string;
+  label: string;
+  type: "text" | "date-range" | "instrument";
+  subclasses?: InstrumentSubclass[];
+};
 
 export type Hit = {
   id: string;
@@ -30,12 +41,37 @@ async function read(response: Response): Promise<unknown> {
   return body;
 }
 
-export async function connect(url: string, token: string): Promise<void> {
+export type SetupField = {
+  name: string;
+  label: string;
+  value: string;
+  wide: boolean;
+};
+
+export type SetupSection = {
+  name: string;
+  title: string;
+  description: string;
+  connect: boolean;
+  fields: SetupField[];
+};
+
+export async function setup(): Promise<SetupSection[]> {
+  const body = (await read(await fetch("/api/setup"))) as { sections: SetupSection[] };
+  return body.sections;
+}
+
+export async function saveLink(link: {
+  name: string;
+  url: string;
+  token_file: string;
+  records?: string;
+}): Promise<void> {
   await read(
     await fetch("/api/source", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, token }),
+      body: JSON.stringify(link),
     }),
   );
 }
@@ -66,6 +102,77 @@ export async function pull(ids: string[]): Promise<void> {
       body: JSON.stringify({ ids }),
     }),
   );
+}
+
+export type ProjectField = { name: string; label: string };
+
+export type ProjectSlot = {
+  name: string;
+  label: string;
+  item: string;
+  nested: boolean;
+  fields: ProjectField[];
+};
+
+export type ProjectForm = {
+  items: Record<string, { label: string; fields: ProjectField[] }>;
+  hierarchy: {
+    project: {
+      label: string;
+      item: string;
+      fields: ProjectField[];
+      contains: ProjectSlot[];
+    };
+  };
+};
+
+export type Subproject = {
+  name: string;
+  description: string;
+  subprojects: Subproject[];
+};
+
+export type ProjectRecord = {
+  id: string;
+  name: string;
+  description: string;
+  subprojects: Subproject[];
+  people: Record<string, string>[];
+  active: boolean;
+};
+
+export async function projectForm(): Promise<ProjectForm> {
+  return (await read(await fetch("/api/projects/form"))) as ProjectForm;
+}
+
+export async function projects(query = "", active?: boolean): Promise<ProjectRecord[]> {
+  const params = new URLSearchParams();
+  if (query.trim()) params.set("q", query.trim());
+  if (active !== undefined) params.set("active", String(active));
+  const body = (await read(await fetch("/api/projects?" + params))) as {
+    projects: ProjectRecord[];
+  };
+  return body.projects;
+}
+
+export async function saveProject(project: Partial<ProjectRecord>): Promise<ProjectRecord> {
+  return (await read(
+    await fetch("/api/projects", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(project),
+    }),
+  )) as ProjectRecord;
+}
+
+export async function activateProject(id: string, active: boolean): Promise<ProjectRecord> {
+  return (await read(
+    await fetch("/api/projects/" + encodeURIComponent(id) + "/active", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active }),
+    }),
+  )) as ProjectRecord;
 }
 
 export async function catalog(): Promise<Hit[]> {

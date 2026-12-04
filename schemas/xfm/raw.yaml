@@ -12,6 +12,18 @@ prefixes:
   linkml: https://w3id.org/linkml/
 default_prefix: aimsleaf
 classes:
+  Instrument:
+    description: The beamline instrument that collected a scan
+    attributes:
+      facility:
+        range: string
+        description: facility that operates the instrument
+      beamline:
+        range: string
+        description: beamline at that facility
+  SsrlInstrument:
+    is_a: Instrument
+    description: An instrument at SSRL. Facility and beamline are its slots.
   XfmRawScan:
     tree_root: true
     description: One raw XRF raster scan (aims-leaf ExperimentRun with its sample, instrument and study)
@@ -39,7 +51,7 @@ classes:
           aims_leaf: "samples[0].sample_code | plantsamples[0].sample_code"
       study:
         range: string
-        description: campaign; the aims-leaf Study the scan belongs to
+        description: sample campaign
         exact_mappings: [aimsleaf:title]
         annotations:
           aims_leaf: "studies[0].title"
@@ -50,22 +62,27 @@ classes:
           aims_leaf: "experiment_runs[0].technique"
       facility:
         range: string
+        description: facility that operates the instrument
         exact_mappings: [aimsleaf:facility_name]
         annotations:
           aims_leaf: "instruments[0].facility_name"
+          instrument: SsrlInstrument.facility
       beamline:
         range: string
+        description: beamline at that facility
         exact_mappings: [aimsleaf:beamline]
         annotations:
           aims_leaf: "experiment_runs[0].beamline"
+          instrument: SsrlInstrument.beamline
       experiment_date:
         range: string
+        description: date the scan was collected
         exact_mappings: [aimsleaf:experiment_date]
         annotations:
           aims_leaf: "experiment_runs[0].experiment_date"
       energy_kev:
         range: string
-        description: incident energy in keV, as a search string
+        description: incident energy in keV (string)
         exact_mappings: [aimsleaf:energy]
         annotations:
           aims_leaf: "experiment_runs[0].energy.numeric_value (unit keV)"

@@ -1,0 +1,166 @@
+.xfm-project-list {
+  margin-top: 0.5rem;
+}
+
+.xfm-project {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.55rem 0;
+  border-top: 1px solid #bae6fd;
+  color: #07304b;
+}
+
+.xfm-project-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  background: transparent;
+  border: none;
+  color: #07304b;
+  cursor: pointer;
+  text-align: left;
+}
+
+.xfm-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.xfm-nested {
+  margin: 0.75rem 0 0.75rem 1.5rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid #7dd3fc;
+}
+
+.xfm-tree {
+  margin: 0.2rem 0 0 1rem;
+  color: #07304b;
+}
+
+.xfm-repeater {
+  margin-top: 1.25rem;
+}
+
+.xfm-shortlist {
+  margin-bottom: 1.25rem;
+}
+
+.xfm-setup-section + .xfm-setup-section {
+  margin-top: 2rem;
+}
+
+.xfm-section-title {
+  margin: 0 0 0.35rem;
+  color: #0c4a6e;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.xfm-section-note {
+  margin: 0 0 0.85rem;
+  color: #07304b;
+  text-align: center;
+}
+
+.xfm-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+}
+
+.xfm-action-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-top: 1.25rem;
+}
+
+.xfm-action {
+  background: #0284c7;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  border: none;
+  border-radius: 0.375rem;
+  padding: 0.75rem 1.75rem;
+  cursor: pointer;
+}
+
+.xfm-action:hover {
+  background: #0369a1;
+}
+
+.xfm-status {
+  display: inline-block;
+  margin: 0;
+  padding: 0.55rem 0.9rem;
+  font-family: "Courier New", Courier, monospace;
+  font-style: italic;
+  font-size: 0.95rem;
+  color: #07304b;
+  background: #e0f2fe;
+  border: 1px solid #0284c7;
+  border-radius: 0.375rem;
+}
+
+.xfm-search {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-areas:
+    "sample study energy ."
+    "date date instrument instrument"
+    "from to facility beamline";
+  column-gap: 1rem;
+  row-gap: 0.75rem;
+  align-items: end;
+}
+
+.area-sample { grid-area: sample; }
+.area-study { grid-area: study; }
+.area-energy { grid-area: energy; }
+.area-date { grid-area: date; }
+.area-from { grid-area: from; }
+.area-to { grid-area: to; }
+.area-instrument { grid-area: instrument; }
+.area-facility { grid-area: facility; }
+.area-beamline { grid-area: beamline; }
+
+.xfm-group-title {
+  color: #07304b;
+  font-weight: 700;
+}
+
+.xfm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1 1 16rem;
+  color: #07304b;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.xfm-field-wide {
+  flex: 2 1 28rem;
+}
+
+.xfm-field input,
+.xfm-field select {
+  background: #e0f2fe;
+  color: #07304b;
+  border: 1px solid #7dd3fc;
+  border-radius: 0.375rem;
+  padding: 0.6rem 1.15rem;
+  font-weight: 500;
+  width: 100%;
+  height: 2.75rem;
+  box-sizing: border-box;
+  color-scheme: light;
+}

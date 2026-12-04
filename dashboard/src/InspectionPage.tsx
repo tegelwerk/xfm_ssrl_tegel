@@ -1,11 +1,22 @@
 import { useEffect, useState } from "react";
 import { PlotlyHeatmap } from "@blueskyproject/finch";
-import { array, catalog, resource, type Hit, type Part, type Resource } from "./api";
+import {
+  array,
+  catalog,
+  projects,
+  resource,
+  type Hit,
+  type Part,
+  type ProjectRecord,
+  type Resource,
+  type Subproject,
+} from "./api";
 
 const HIDDEN = new Set(["mca-1", "mca-2", "energy_ev"]);
 
 export default function InspectionPage() {
   const [hits, setHits] = useState<Hit[]>([]);
+  const [active, setActive] = useState<ProjectRecord[]>([]);
   const [open, setOpen] = useState<Resource | null>(null);
   const [part, setPart] = useState("");
   const [channel, setChannel] = useState(0);
@@ -16,6 +27,9 @@ export default function InspectionPage() {
   useEffect(() => {
     catalog()
       .then(setHits)
+      .catch((error: Error) => setMessage(error.message));
+    projects("", true)
+      .then(setActive)
       .catch((error: Error) => setMessage(error.message));
   }, []);
 
@@ -63,6 +77,21 @@ export default function InspectionPage() {
   return (
     <div>
       <p>{message}</p>
+      <section className="xfm-shortlist">
+        <h3 className="xfm-section-title">Active projects</h3>
+        {active.length === 0 && (
+          <p className="xfm-section-note">Activate projects on the Projects tab.</p>
+        )}
+        {active.map((project) => (
+          <div key={project.id} className="xfm-project">
+            <div>
+              <strong>{project.name}</strong>
+              <div>{project.description}</div>
+              <SubprojectNames nodes={project.subprojects} />
+            </div>
+          </div>
+        ))}
+      </section>
       <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
         {hits.map((hit) => (
           <button key={hit.id} type="button" onClick={() => openHit(hit)}>
@@ -103,6 +132,20 @@ export default function InspectionPage() {
         </section>
       )}
     </div>
+  );
+}
+
+function SubprojectNames({ nodes }: { nodes: Subproject[] }) {
+  if (!nodes || nodes.length === 0) return null;
+  return (
+    <ul className="xfm-tree">
+      {nodes.map((node, index) => (
+        <li key={index}>
+          {node.name}
+          <SubprojectNames nodes={node.subprojects} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

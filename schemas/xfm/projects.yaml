@@ -1,0 +1,32 @@
+items:
+  record:
+    label: Record
+    fields:
+      - name: name
+        label: Name
+      - name: description
+        label: Description
+  person:
+    label: Person
+    fields:
+      - name: first
+        label: First
+      - name: last
+        label: Last
+      - name: mi
+        label: MI
+      - name: orcid
+        label: ORCID
+
+hierarchy:
+  project:
+    label: Project
+    item: record
+    contains:
+      - name: subprojects
+        label: Subproject
+        item: record
+        nested: true
+      - name: people
+        label: Person
+        item: person
