@@ -8,8 +8,8 @@ A reader has:
   is one file per scan; a format that splits a scan over several files (an MCA file
   plus a scaler file, say) groups them, and returns a group only once it is complete.
 
-Register a reader in ``READERS``. The SSRL beamline format reader goes here once a
-real file is available; until then ``synthetic`` produces realistic test scans.
+Register a reader in ``READERS``. ``synthetic`` makes test scans. ``ssrl`` reads the
+per-row Xspress3 NeXus files described in ``etl/docs/ssrl-format.md``.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from xfm_etl.model import RawScan
-from xfm_etl.readers import synthetic
+from xfm_etl.readers import ssrl, synthetic
 
 
 def one_per_file(paths: Sequence[Path]) -> list[list[Path]]:
@@ -35,6 +35,7 @@ class Reader:
 
 
 READERS: dict[str, Reader] = {
+    "ssrl": Reader("ssrl", ssrl.read, ssrl.PATTERNS, ssrl.group),
     "synthetic": Reader("synthetic", synthetic.read, synthetic.PATTERNS),
 }
 

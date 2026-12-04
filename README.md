@@ -73,7 +73,7 @@ No action server is involved. The first folder under the raw directory names the
 - `--sample-sheet samples.yaml` adds aims-leaf `PlantSample` fields per sample code.
 - The output is checked against the official OME-Zarr 0.5 models and the aims-leaf pydantic models. Apart from `file_format: zarr`, which aims-leaf's enum lacks, the record validates.
 
-**Status:** only the `synthetic` reader exists. The SSRL beamline-format reader needs a real raw file first (manual §4.2). Details are in [etl/README.md](etl/README.md).
+**Status:** `synthetic` makes test scans. `ssrl` reads the per-row Xspress3 files (manual §4.2, [etl/docs/ssrl-format.md](etl/docs/ssrl-format.md)).
 
 ---
 
@@ -193,7 +193,7 @@ uv run ruff check .
 
 ## Known gaps
 
-- **SSRL beamline reader:** not written yet; it needs one real raw scan.
+- **SSRL beamline reader:** `ssrl`, for the per-row Xspress3 NeXus files.
 - **aims-leaf change requests:**
   - `zarr` in `FileFormatEnum`;
   - slots for scan step size, MCA calibration and channel count;

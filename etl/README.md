@@ -50,7 +50,7 @@ crate = write_scan(RawScan(meta=ScanMeta(...), mca=cube_yxc, scalers={"I0": i0})
 
 A reader turns beamline files into `RawScan` objects: the MCA cube `(y, x, channel)`, the scalers and the metadata. It also declares the file `patterns` it reads and how files `group` into scans (one file per scan by default). Register it in `xfm_etl.readers.READERS`.
 
-So far only `synthetic` exists, which makes leaf-shaped test scans with K-line peaks. **The SSRL beamline reader still needs a real raw file to be written.**
+`synthetic` makes leaf-shaped test scans with K-line peaks. `ssrl` reads the per-row Xspress3 NeXus files under a directory named `*_MCA` (see [docs/ssrl-format.md](docs/ssrl-format.md)). SMAK maps, images, JPEG previews and zip archives are not scans.
 
 ## aims-leaf alignment
 

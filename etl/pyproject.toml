@@ -10,7 +10,7 @@ readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["numpy", "zarr>=3", "pyyaml"]
+dependencies = ["numpy", "zarr>=3", "pyyaml", "h5py"]
 
 [project.scripts]
 xfm-etl = "xfm_etl.cli:main"

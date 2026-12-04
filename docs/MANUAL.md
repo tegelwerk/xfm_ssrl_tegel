@@ -8,8 +8,7 @@ This manual takes you from a fresh machine to a working XFM setup:
 
 After setup it covers day-to-day use, querying, and fixing common problems.
 
-Everything here was run against `main` of both `xfm_ssrl_tegel` and `tegel`. Three parts are not yet tested end to end, and are marked where they appear:
-- the SSRL beamline-file reader, which still needs a real raw file;
+Everything here was run against `main` of both `xfm_ssrl_tegel` and `tegel`, except where a section says otherwise. Two parts are not yet tested end to end, and are marked where they appear:
 - Keycloak mode;
 - the full edge stack (Keycloak, Caddy, Prefect) around the container image.
 
@@ -86,6 +85,24 @@ The tests cover the whole chain:
 - the processing actions run directly and through an action server;
 - the dashboard is tested against a mocked server.
 
+### 2.4 Start scripts
+
+`scripts/env.example` is the config: raw directory, crate directory, server directory, reader, and ports. Copy it to `scripts/env` (that file is not committed). Flags override the file.
+
+```bash
+cp scripts/env.example scripts/env
+./scripts/convert.sh          # XFM_RAW -> XFM_CRATES, one pass
+./scripts/serve.sh            # stage XFM_CRATES and listen on XFM_PORT
+./scripts/dash.sh             # after serve.sh has written XFM_RUN/token
+```
+
+```bash
+./scripts/serve.sh --port 8002 --records ~/xfm/crates --output ~/xfm/run
+./scripts/convert.sh --raw ~/Projects/XRF/Seeds --out ~/xfm/crates --reader ssrl
+```
+
+`convert.sh` runs `xfm-etl watch`. `--follow` keeps polling; the default is one pass. `serve.sh` does not use `--watch` (section 4.4).
+
 ---
 
 ## 3. First run (5 minutes, synthetic data)
@@ -127,10 +144,11 @@ An output directory with a fixed outline, one crate per raster scan:
     ├── aims-leaf.json                     aims-leaf Dataset (see 4.3)
     └── scan.ome.zarr/                     OME-Zarr 0.5 (zarr v3)
         ├── 0, 1, 2, …                     MCA cube (c, y, x); 2x pyramid in y and x, counts summed
-        ├── scalers/I0, …                  per-pixel beamline scalers
+        ├── scalers/<name>, …              per-pixel beamline scalers; the reader chooses the names
         └── quicklook/total_counts         sum over all MCA channels
 ```
 
+- Scaler names come from the reader. `synthetic` writes `I0`. `ssrl` writes `RingCurrent` and `CHAN{n}SCA{m}`.
 - Scans without a study go under `_unassigned/`. Study and sample folder names keep letters, digits, `.`, `_` and `-`; any other run of characters becomes `_`.
 - `--layout flat` puts crates directly under `<out>` instead.
 - The channel axis `c` is the MCA channel. The energy of channel `n` is `offset_ev + n * gain_ev`. Both values are stored in the image attributes under `xfm.mca`, next to the step size, the channel count and the scaler names.
@@ -149,7 +167,13 @@ uv run xfm-etl convert --reader <reader> /beamline/files/... --out /data/xfm/cra
 - `--study` sets the aims-leaf Study (the campaign).
 - `--sample-sheet` is YAML mapping each sample code to aims-leaf `PlantSample` fields. The required ones are `genus`, `species`, `collection_date_time`, `tissue`, `growth_facility` (one of `growth_chamber`, `greenhouse`, `field`, …), `growth_medium` and `developmental_stage`. Without a sheet the record carries a generic aims-leaf `Sample` (`sample_type: tissue`).
 
-> **Status:** the only reader so far is `synthetic`. The SSRL beamline-format reader needs one real raw scan, or a description of the file format, before it can be written. It goes in `etl/src/xfm_etl/readers/`. A reader returns `RawScan(meta=ScanMeta(...), mca=cube_yxc, scalers={...})` and the writer does the rest.
+> **Status:** `synthetic` makes test scans, one file per scan, with scaler `I0` and beamline `BL2-3`. `ssrl` reads a complete per-row Xspress3 NeXus set: every `<scan>_<row>.hdf5` plus `<scan>_MCA.hdf5` in one `*_MCA` directory (`etl/docs/ssrl-format.md`). Pass that directory to `watch`; `convert` only succeeds when every one of those files is on the command line. Energy, dwell, step, MCA offset and gain, and beamline are not in the row files, so `ssrl` leaves them empty. A reader returns `RawScan(meta=ScanMeta(...), mca=cube_yxc, scalers={...})` and the writer does the rest.
+
+```bash
+uv run xfm-etl watch /data/beamline --reader ssrl --out /data/xfm/crates --stable 0 --once
+```
+
+The study is `--study` if given, otherwise the first folder under the raw directory. One pass writes the crates and exits. The Seeds tree (`radAB/RB_10500_MCA`, 302 rows) converts to one crate this way.
 
 ### 4.3 The aims-leaf record
 
@@ -159,8 +183,8 @@ uv run xfm-etl convert --reader <reader> /beamline/files/... --out /data/xfm/cra
 | --- | --- |
 | `experiment_runs` | one `ExperimentRun`: `experiment_code` (scan name), `technique: xray_microprobe`, `experiment_date`, `beamline`, `energy` (keV), `dwell_time` (ms), `beam_size_x/y` (µm), `raw_data_location`, `processing_status: raw` |
 | `samples` or `plantsamples` | the sample, by `sample_code` |
-| `instruments` | the beamline (`instrument_code` `SSRL-BL2-3`, `facility_name`, `beamline_id`) |
-| `studies` | the study, when `--study` is given |
+| `instruments` | the beamline (`instrument_code` `<facility>-<beamline>`, `facility_name`, `beamline_id`). The synthetic reader sets this to `SSRL-BL2-3`. `ssrl` leaves `beamline` empty, so the code is `SSRL-`. |
+| `studies` | the study, from `--study` or, under `watch`, from the first folder under the raw directory |
 | `data_files` | the OME-Zarr image (`data_type: raw_data`, `file_role: converted`) and each beamline file (`file_role: source`) |
 | associations | experiment–sample, experiment–instrument, sample–data file, study–experiment |
 
@@ -174,9 +198,11 @@ It validates against the aims-leaf pydantic models with one exception: `file_for
 
 ### 4.4 Automatic conversion: the pre-ingest stage of Tegel's pipeline (Prefect)
 
-Conversion is part of the data server's ingest pipeline. Tegel has a plugin type for this: a **converter** (entry-point group `tegel.converters`) turns raw files into records an extractor claims. `xfm-ssrl-etl` registers one, named `xfm`. Tegel's flow `ingest-raw` runs the installed converters on a raw directory, then ingests exactly the records they wrote through the normal pipeline. Tegel does not learn the beamline format; the converter wraps `xfm-etl`.
+> **Not on current `tegel` `main`.** `--watch` starts `python -m tegel.actions.ingest raw`. That `ingest raw` flow is not in the `tegel` checkout beside this repository (`main` only serves `ingest directories`). Until it is, convert with `xfm-etl watch` (section 4.2) and then start `tegel-xfm` (section 5). The server rebuilds its catalog at startup, so the new crates are served. That is the path that converted and served the Seeds scan.
 
-One command, with no action server:
+The rest of this section is the intended pipeline. Tegel has a plugin type for it: a **converter** (entry-point group `tegel.converters`) turns raw files into records an extractor claims. `xfm-ssrl-etl` registers one, named `xfm`. Tegel's flow `ingest-raw` would run the installed converters on a raw directory, then ingest exactly the records they wrote. Tegel does not learn the beamline format; the converter wraps `xfm-etl`.
+
+The intended one command, with no action server:
 
 ```bash
 uv run tegel-xfm --auth dev --records /data/xfm/crates --output ~/xfm-run \
@@ -223,7 +249,7 @@ python -m tegel.actions.ingest raw --interval 30   # serves ingest-raw on a sche
 
 **In the production stack** (`tegel-base/deploy`), run the `etl` worker with `raw --interval N` and set `TEGEL_RAW` and `XFM_ETL_READER`. The stack's catalog updater and Prefect are used as they are.
 
-**Without Tegel**, `xfm-etl watch /data/beamline --reader <reader> --out /data/xfm/crates` applies the same rules. It only writes crates, and the data server picks them up at its next start.
+**What works now.** `xfm-etl watch /data/beamline --reader <reader> --out /data/xfm/crates` (section 4.2) writes the crates. Start `tegel-xfm` afterwards, or restart it: the catalog is rebuilt from `--records` at startup (section 5.1).
 
 ## 5. Serving raw scans (data server)
 
@@ -260,7 +286,7 @@ Search fields (exact match): `sample_code`, `study`, `beamline`, `energy_kev`, `
 | Part | Family | Content |
 | --- | --- | --- |
 | `mca-0`, `mca-1`, … | array, served by Tiled | the OME-Zarr levels `(c, y, x)` |
-| `I0`, other scalers | array, Tiled | `(y, x)` |
+| scaler names from the reader | array, Tiled | `(y, x)`. `synthetic` writes `I0`. `ssrl` writes `RingCurrent` and `CHAN{n}SCA{m}`. |
 | `total_counts` | array, Tiled, **designated** | `(y, x)` quicklook |
 | `aims-leaf` | bytes | the aims-leaf record |
 | payload | bytes | `ro-crate-metadata.json` |
@@ -473,7 +499,7 @@ The image is built and tested: in the container, the ETL writes a crate and the 
 | Path | Contents |
 | --- | --- |
 | `etl/src/xfm_etl/write.py` | OME-Zarr, aims-leaf and RO-Crate writer |
-| `etl/src/xfm_etl/readers/` | beamline readers (`synthetic` so far): `read`, file `patterns`, scan `group`ing |
+| `etl/src/xfm_etl/readers/` | beamline readers (`synthetic`, `ssrl`): `read`, file `patterns`, scan `group`ing |
 | `etl/src/xfm_etl/watch.py` | ready-file detection and the ledger; the standalone `xfm-etl watch` |
 | `etl/src/xfm_etl/converter.py` | Tegel's `xfm` converter plugin (pre-ingest) |
 | `etl/src/xfm_etl/layout.py` | the output outline, `index.csv`, `README.md` |
