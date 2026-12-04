@@ -131,6 +131,12 @@ def stage(records: Path, output: Path, readable: list[Path], *, on_error: str = 
     return result.staged
 
 
+def _upstreams_path() -> Path | None:
+    """``TEGEL_UPSTREAMS`` when set, so proxy parts can reach the source server."""
+    value = os.environ.get("TEGEL_UPSTREAMS", "").strip()
+    return Path(value) if value else None
+
+
 def _serve(args, origin, output, profile, schema_root, catalog, readable, count, *,
            issuer, audience, client_id, client_secret, token) -> None:
     app = create_app(
@@ -147,6 +153,7 @@ def _serve(args, origin, output, profile, schema_root, catalog, readable, count,
             host=args.host,
             port=args.port,
             readable_storage=readable,
+            upstreams_path=_upstreams_path(),
         )
     )
     token_path = output / "token"

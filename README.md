@@ -13,10 +13,10 @@ This repository holds four independent components. They share no code, configura
 | | **ETL** (Part I) | **Data server** (Part II) | **XFM actions** (Part III) | **Dashboard** (Part IV) |
 | --- | --- | --- | --- | --- |
 | Purpose | Beamline files → OME-Zarr scan crates with an aims-leaf record | Catalogs raw scans and serves metadata and sliceable arrays | Processing jobs on a Tegel action server | Search page and image preview |
-| Command | `xfm-etl` | `tegel-xfm` | `tegel-actionserver` (+ this package) | `tegel-xfm-dash` |
-| Package | `etl/` (`xfm-ssrl-etl`), no Tegel import; also Tegel's `xfm` converter plugin | `dataserver/` (plugin), `actions/` (launcher), `schemas/` | `compute/` (`tegel-xfm-compute`) | `dash/` (`tegel-xfm-dash`) |
+| Command | `xfm-etl` | `tegel-xfm` | `tegel-actionserver` (+ this package) | `tegel-xfm-library` and the Finch app in `dashboard/` |
+| Package | `etl/` (`xfm-ssrl-etl`), no Tegel import; also Tegel's `xfm` converter plugin | `dataserver/` (plugin), `actions/` (launcher), `schemas/` | `compute/` (`tegel-xfm-compute`) | `library/` (`tegel-xfm-library`), `dashboard/` |
 | Runs on | where the beamline files are | where the crates are | anywhere | anywhere |
-| Default port | — | 8000 | 8010 | 8001 |
+| Default port | — | 8000 | 8010 | 8004 (control), 8003 (local server), 5176 (Finch) |
 
 Raw data lives on the data server, and every processed product is an action-server result. **Full operator walkthrough: [docs/MANUAL.md](docs/MANUAL.md).**
 
@@ -150,36 +150,27 @@ The action server reads the input from the data server with the caller's token. 
 
 # Part IV — Dashboard
 
-The dashboard needs only a data server URL and a token. To install it without a checkout:
+The Finch app in `dashboard/` searches a source Tegel server and pulls chosen scans onto a second, local `tegel-xfm` (a Tiled server). Pulled crates keep the aims-leaf record locally. Their arrays are proxy parts: the local server streams each plane from the source. The browser talks only to the library control process.
 
 ```bash
-uv tool install --no-sources \
-  --with "tegel-core @ git+https://github.com/tegelwerk/tegel#subdirectory=tegel-core" \
-  "tegel-xfm-dash @ git+https://github.com/tegelwerk/xfm_ssrl_tegel#subdirectory=dash"
-tegel-xfm-dash --server http://127.0.0.1:8000 --token-file ~/xfm-dash/token
+uv sync --package tegel-xfm-library
+uv run tegel-xfm-library --output library-run
+cd dashboard && npm install && npm run dev
 ```
 
-From a checkout, use `uv sync --package tegel-xfm-dash`. Then open <http://127.0.0.1:8001>.
+Open <http://127.0.0.1:5176>. **Setup** takes the source URL and bearer token. The search form is the source server's `search` fields from `GET /capabilities`. **Inspection** lists pulled crates. A card opens the record and streams maps. `mca-0` is labeled in eV from `energy_ev`.
 
-- Search by sample code, study, beamline, energy or facility.
-- A scan opens on its total-counts map.
-- **Array** switches parts (`mca-0`, `I0`, …).
-- **Channel** picks the MCA channel.
-
-| Option | Default | Meaning |
+| Process | Default | Meaning |
 | --- | --- | --- |
-| `--server URL` | `http://127.0.0.1:8000` | must equal the data server's public origin |
-| `--token-file PATH` | required | read once at startup |
-| `--issuer URL` | `http://127.0.0.1:8080/realms/tegel` | Keycloak, used only when `credentials` sits next to the token |
-| `--host`, `--port` | `127.0.0.1`, `8001` | where the dashboard listens |
-
-On another machine, copy the token (`scp`), and either tunnel (`ssh -N -L 8000:127.0.0.1:8000 user@data-host`) or point `--server` at the server's `--origin`. Dev tokens change at every data-server restart. The dashboard has no login of its own, so keep it on `127.0.0.1` or behind a tunnel (manual §8–9).
+| `tegel-xfm-library` | `127.0.0.1:8004` | control API |
+| local `tegel-xfm` | `127.0.0.1:8003` | pulled crates, started by the library |
+| Finch dev server | `127.0.0.1:5176` | proxies `/api` to the control API |
 
 ---
 
 # Part V — Developing in this repository
 
-The repository is a uv workspace with five members: `etl`, `dataserver`, `actions`, `compute` and `dash`.
+The repository is a uv workspace with five members: `etl`, `dataserver`, `actions`, `compute` and `library`.
 
 ```bash
 uv sync --group dev

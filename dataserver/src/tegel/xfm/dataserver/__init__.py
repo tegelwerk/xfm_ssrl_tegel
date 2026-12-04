@@ -23,6 +23,7 @@ CRATE_PROFILE = "https://w3id.org/tegel/xfm/raw-scan/0.1"
 METADATA = "ro-crate-metadata.json"
 RECORD_FILE = "aims-leaf.json"
 IMAGE = "scan.ome.zarr"
+REMOTE_PARTS = "remote-parts.json"
 
 RECORD = ResourceType(name="xfm.raw_scan", version="1", metadata_schema=SCHEMA_ID)
 
@@ -96,6 +97,11 @@ def project(record: dict[str, Any], root: dict[str, Any], crate_dir: Path) -> di
     shape = image.get("shape") or []
     step = (image.get("xfm") or {}).get("step_size_um")
     mca = (image.get("xfm") or {}).get("mca") or {}
+    if len(shape) != 3:
+        remote = _remote_part(crate_dir, "mca-0")
+        if remote and remote.get("shape"):
+            shape = [int(size) for size in remote["shape"]]
+            mca = {**mca, "channels": mca.get("channels") or shape[0]}
     projected = {
         "id": identifier,
         "title": _text(record.get("title")),
@@ -143,6 +149,8 @@ class RawScanReader:
         metadata = _local_path(uri)
         crate = metadata.parent
         image = crate / IMAGE
+        if (crate / REMOTE_PARTS).is_file() and _zarr_header(image) is None:
+            return _describe_remote(crate, uri)
         parts: list[DataPart] = []
         levels = _multiscale_paths(image)
         for path in levels:
@@ -156,7 +164,9 @@ class RawScanReader:
                 )
         energy = image / "energy_ev"
         if energy.is_dir():
-            parts.append(_array_part("energy_ev", energy, title="emission energy (eV) per MCA channel"))
+            parts.append(
+                _array_part("energy_ev", energy, title="emission energy (eV) per MCA channel")
+            )
         record = crate / RECORD_FILE
         if record.is_file():
             parts.append(
@@ -176,6 +186,58 @@ class RawScanReader:
             asset_uri=uri,
         )
         return DataDescriptor(parts=parts, payload=payload)
+
+
+def _describe_remote(crate: Path, uri: str) -> DataDescriptor:
+    """Array parts stored as proxy URLs, plus the local aims-leaf record."""
+    body = _json(crate / REMOTE_PARTS) or {}
+    parts: list[DataPart] = []
+    for item in body.get("parts") or []:
+        if not isinstance(item, dict) or not item.get("name") or not item.get("asset_uri"):
+            continue
+        shape = item.get("shape")
+        parts.append(
+            DataPart(
+                name=_part_name(str(item["name"])),
+                family=StructureFamily.array,
+                media_type="application/x-tiled",
+                asset_uri=str(item["asset_uri"]),
+                remote="proxy",
+                designated=bool(item.get("designated")),
+                title=item.get("title"),
+                shape=[int(size) for size in shape] if shape else None,
+                data_type=item.get("data_type"),
+            )
+        )
+    record = crate / RECORD_FILE
+    if record.is_file():
+        parts.append(
+            DataPart(
+                name="aims-leaf",
+                family=StructureFamily.bytes,
+                media_type="application/json",
+                asset_uri=record.resolve().as_uri(),
+                title="aims-leaf record",
+            )
+        )
+    _unique(parts)
+    return DataDescriptor(
+        parts=parts,
+        payload=DataPart(
+            name="payload",
+            family=StructureFamily.bytes,
+            media_type="application/ld+json",
+            asset_uri=uri,
+        ),
+    )
+
+
+def _remote_part(crate_dir: Path, name: str) -> dict[str, Any] | None:
+    body = _json(crate_dir / REMOTE_PARTS) or {}
+    for item in body.get("parts") or []:
+        if isinstance(item, dict) and item.get("name") == name:
+            return item
+    return None
 
 
 def _array_part(name: str, directory: Path, *, designated: bool = False,

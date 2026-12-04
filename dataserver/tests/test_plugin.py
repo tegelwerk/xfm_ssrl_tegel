@@ -73,3 +73,44 @@ def test_parts_are_omezarr_levels_scalers_and_quicklook() -> None:
     assert parts["total_counts"].designated is True
     assert parts["aims-leaf"].family is StructureFamily.bytes
     assert descriptor.payload.media_type == "application/ld+json"
+
+
+def test_remote_manifest_is_proxy_parts(tmp_path: Path) -> None:
+    crate = tmp_path / "xfm_01m7nb2a3ce5ty1cfq2zwhd9x7"
+    crate.mkdir()
+    (crate / "aims-leaf.json").write_text("{}", encoding="utf-8")
+    (crate / "ro-crate-metadata.json").write_text("{}", encoding="utf-8")
+    (crate / "remote-parts.json").write_text(
+        json.dumps(
+            {
+                "parts": [
+                    {
+                        "name": "mca-0",
+                        "shape": [8, 4, 5],
+                        "data_type": "<f8",
+                        "asset_uri": "http://127.0.0.1:8002/api/v1/metadata/xfm_01m7nb2a3ce5ty1cfq2zwhd9x7/mca-0",
+                    },
+                    {
+                        "name": "total_counts",
+                        "shape": [4, 5],
+                        "data_type": "<f8",
+                        "designated": True,
+                        "asset_uri": "http://127.0.0.1:8002/api/v1/metadata/xfm_01m7nb2a3ce5ty1cfq2zwhd9x7/total_counts",
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    resource = Resource(
+        id=crate.name,
+        uri="urn:x",
+        type="xfm.raw_scan",
+        type_version="1",
+        payload_uri=(crate / "ro-crate-metadata.json").resolve().as_uri(),
+    )
+    parts = {part.name: part for part in RawScanReader().describe(resource).parts}
+    assert parts["mca-0"].remote == "proxy"
+    assert parts["mca-0"].shape == [8, 4, 5]
+    assert parts["total_counts"].designated is True
+    assert parts["aims-leaf"].family is StructureFamily.bytes

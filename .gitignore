@@ -1,4 +1,6 @@
 .venv/
+dashboard/node_modules/
+library-run/
 __pycache__/
 *.py[cod]
 *.egg-info/

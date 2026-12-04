@@ -18,7 +18,7 @@ members = [
     "tegel-xfm",
     "tegel-xfm-actions",
     "tegel-xfm-compute",
-    "tegel-xfm-dash",
+    "tegel-xfm-library",
     "xfm-ssrl-etl",
     "xfm-ssrl-tegel",
 ]
@@ -4512,24 +4512,27 @@ requires-dist = [
 dev = [{ name = "pytest", specifier = ">=8" }]
 
 [[package]]
-name = "tegel-xfm-dash"
+name = "tegel-xfm-library"
 version = "0.1.0"
-source = { editable = "dash" }
+source = { editable = "library" }
 dependencies = [
     { name = "fastapi" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "pillow" },
+    { name = "httpx" },
+    { name = "pyyaml" },
     { name = "tegel-core" },
+    { name = "tegel-xfm" },
+    { name = "tegel-xfm-actions" },
     { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "numpy" },
-    { name = "pillow" },
+    { name = "httpx" },
+    { name = "pyyaml" },
     { name = "tegel-core", editable = "../tegel/tegel-core" },
+    { name = "tegel-xfm", editable = "dataserver" },
+    { name = "tegel-xfm-actions", editable = "actions" },
     { name = "uvicorn", specifier = ">=0.32" },
 ]
 
@@ -5275,7 +5278,7 @@ dev = [
     { name = "tegel-xfm" },
     { name = "tegel-xfm-actions" },
     { name = "tegel-xfm-compute" },
-    { name = "tegel-xfm-dash" },
+    { name = "tegel-xfm-library" },
     { name = "xfm-ssrl-etl" },
     { name = "zarr", version = "3.1.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "zarr", version = "3.4.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -5296,7 +5299,7 @@ dev = [
     { name = "tegel-xfm", editable = "dataserver" },
     { name = "tegel-xfm-actions", editable = "actions" },
     { name = "tegel-xfm-compute", editable = "compute" },
-    { name = "tegel-xfm-dash", editable = "dash" },
+    { name = "tegel-xfm-library", editable = "library" },
     { name = "xfm-ssrl-etl", editable = "etl" },
     { name = "zarr" },
 ]

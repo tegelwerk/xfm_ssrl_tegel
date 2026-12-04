@@ -30,7 +30,7 @@ beamline files ──xfm-etl──► scan crates ──tegel-xfm──► data 
 | ETL | `xfm-etl`, or Tegel's `ingest-raw` with the `xfm` converter plugin | Converts beamline files into one scan crate per raster scan: an OME-Zarr image of the MCA cube, an aims-leaf record, and an RO-Crate. Automatically, it runs as the pre-ingest stage of the data server's ingest pipeline (section 4.4). |
 | Data server | `tegel-xfm` | Catalogs scan crates (raw data only) and serves metadata and sliceable arrays. Read-only. |
 | Action server | `tegel-actionserver` with `tegel-xfm-compute` | Runs processing jobs (`xfm.roi_maps`, `xfm.import_processed`, …) on request. It reads inputs by URL, including straight from the data server, and keeps every run as a searchable result that records which inputs it `used`. |
-| Dashboard | `tegel-xfm-dash` | Search page with image previews. Talks to the data server with a token. |
+| Dashboard | `tegel-xfm-library` and `dashboard/` | Finch setup and inspection. The library runs a local Tegel server of pulled crates. |
 
 Each piece is independent and can run on its own machine. The automatic ETL runs inside the data server's ingest pipeline as a converter plugin, so it needs no action server (section 4.4). Processing lives on a separate action server, and processed products never live on the data server: they are action-server results.
 
@@ -76,7 +76,7 @@ Or install one piece only:
 | ETL | `uv sync --package xfm-ssrl-etl` |
 | Data server | `uv sync --package tegel-xfm-actions` |
 | Action server with XFM actions | `uv sync --package tegel-xfm-compute` |
-| Dashboard | `uv sync --package tegel-xfm-dash`, or with no checkout, see the README, Part IV |
+| Dashboard | `uv sync --package tegel-xfm-library`, then `npm install && npm run dev` in `dashboard/` |
 
 The tests cover the whole chain:
 - the ETL writes crates, which are checked against the OME-Zarr 0.5 and aims-leaf models;
@@ -118,7 +118,7 @@ uv run xfm-etl convert --reader synthetic AAPL_10serp_P1_leaf1 RAD_leaf2 \
 uv run tegel-xfm --auth dev --records ~/xfm-demo/crates --output ~/xfm-demo/run
 
 # 3. terminal 2: dashboard
-uv run tegel-xfm-dash --token-file ~/xfm-demo/run/token
+uv run tegel-xfm-library --output ~/xfm-demo/library-run
 ```
 
 Wait for `Application startup complete` in terminal 1. Then open <http://127.0.0.1:8001> and click **Search**. Click a scan to see its total-counts map. Pick `mca-0` under **Array** and set **Channel** to 640 to see the Fe K-alpha plane (6.4 keV at 10 eV per channel).
@@ -416,19 +416,15 @@ Results are served with the same read API as the data server. `DataClient("http:
 ## 8. Using the dashboard
 
 ```bash
-uv run tegel-xfm-dash --token-file ~/xfm-run/token        # --server http://127.0.0.1:8000 by default
+uv run tegel-xfm-library --output ~/xfm-run/library-run
+cd dashboard && npm run dev
 ```
 
-- Search by **Sample code, Study, Beamline, Energy (keV), Facility**, or list everything.
-- Click a scan to see its designated array (`total_counts`).
-- **Array** switches between the scan's array parts (`mca-0`, `mca-1`, `I0`, …).
-- **Channel** picks the plane along the first axis (the MCA channel of an OME-Zarr cube).
+- **Setup** connects to a source server. The form is that server's search fields.
+- Select scans and pull them. The local server on port 8003 catalogs them and streams the arrays from the source.
+- **Inspection** opens a crate card: metadata, `total_counts`, and `mca-0` with the channel labeled in eV.
 
-Images are scaled between the 1st and 99th percentile, and NaNs are dropped.
-
-JSON API: `GET /api/search?study=aapl`, `GET /api/resources/{id}`, `GET /api/resources/{id}/image?part=mca-0&channel=640`.
-
-The dashboard reads its token once, at startup: restart it whenever the data server restarts. It has no login of its own, so keep it on `127.0.0.1` or behind a tunnel.
+The Finch dev server proxies `/api` to the library on port 8004. The source token is stored by the library, not in the browser. A new dev token from the source server is entered again on Setup. Keep the library and the Finch server on `127.0.0.1`.
 
 ---
 
@@ -441,7 +437,7 @@ The simplest setup leaves every server on `127.0.0.1` and reaches it through an 
 ```bash
 scp user@data-host:xfm-run/token ~/xfm-dash/token && chmod 600 ~/xfm-dash/token
 ssh -N -L 8000:127.0.0.1:8000 user@data-host            # add -L 8010:127.0.0.1:8010 for the action server
-uv run tegel-xfm-dash --token-file ~/xfm-dash/token
+uv run tegel-xfm-library --output ~/xfm-dash/library-run
 ```
 
 For direct network access, start the data server with `--host 0.0.0.0 --origin http://data-host.lbl.gov:8000` and use exactly that URL as the client's `--server`. Do not expose a dev-mode server on a network you don't control.
@@ -510,7 +506,8 @@ The image is built and tested: in the container, the ETL writes a crate and the 
 | `dataserver/tests/fixtures/xfm_…/` | a small ETL-written crate; the committed positive fixture |
 | `actions/src/tegel/xfm/actions/serve.py` | the `tegel-xfm` launcher, including `--watch` |
 | `compute/src/tegel/xfm/compute/` | processing actions (separate action server) |
-| `dash/src/tegel/xfm/dash/app.py` | the dashboard |
+| `library/src/tegel/xfm/library/` | local Tegel server and pull |
+| `dashboard/` | Finch setup and inspection |
 
 ### Adding a search field
 
