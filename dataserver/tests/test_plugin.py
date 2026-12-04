@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import yaml
+import zarr
 
 from tegel.core.contracts.resources import Resource, StructureFamily
 from tegel.core.plugins import Registry
@@ -109,8 +110,16 @@ def test_remote_manifest_is_proxy_parts(tmp_path: Path) -> None:
         type_version="1",
         payload_uri=(crate / "ro-crate-metadata.json").resolve().as_uri(),
     )
+    group = zarr.open_group(crate / "classifiers", mode="w")
+    array = group.create_array("seed", shape=(4,), dtype="float64")
+    array[...] = [1, 2, 3, 0]
     parts = {part.name: part for part in RawScanReader().describe(resource).parts}
     assert parts["mca-0"].remote == "proxy"
     assert parts["mca-0"].shape == [8, 4, 5]
     assert parts["total_counts"].designated is True
     assert parts["aims-leaf"].family is StructureFamily.bytes
+    assert parts["seed"].media_type == "application/x-zarr"
+    (crate / "review.json").write_text('{"sections": {}, "note": ""}', encoding="utf-8")
+    again = {part.name: part for part in RawScanReader().describe(resource).parts}
+    assert again["review"].family is StructureFamily.bytes
+    assert again["mca-0"].remote == "proxy"

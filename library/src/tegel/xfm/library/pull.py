@@ -8,6 +8,9 @@ from typing import Any
 
 from tegel.core.client.data import DataClient
 from tegel.xfm.dataserver import CRATE_PROFILE, METADATA, RECORD_FILE, REMOTE_PARTS
+from tegel.xfm.dataserver.zarrfile import array_path, load_zarr
+
+SCHEMA = Path(__file__).resolve().parents[5] / "schemas" / "xfm" / "raw.yaml"
 
 SCHEMA_ID = "https://w3id.org/tegel/xfm/raw"
 
@@ -41,10 +44,12 @@ def write_crate(
     """One directory the XFM extractor claims. Array bytes stay on the source server."""
     crate = records / resource_id
     crate.mkdir(parents=True, exist_ok=True)
+    zarr = load_zarr(SCHEMA)
+    stored = _designate(parts, zarr["designated_part"])
     (crate / RECORD_FILE).write_text(json.dumps(aims_leaf), encoding="utf-8")
-    (crate / REMOTE_PARTS).write_text(json.dumps({"parts": parts}), encoding="utf-8")
+    (crate / REMOTE_PARTS).write_text(json.dumps({"parts": stored}), encoding="utf-8")
     (crate / METADATA).write_text(
-        json.dumps(_ro_crate(resource_id, name)),
+        json.dumps(_ro_crate(resource_id, name, stored, zarr)),
         encoding="utf-8",
     )
     return crate
@@ -233,7 +238,48 @@ def _manifest_parts(origin: str, resource_id: str, parts: list[Any]) -> list[dic
     return written
 
 
-def _ro_crate(resource_id: str, name: str) -> dict[str, Any]:
+def _designate(parts: list[dict[str, Any]], designated_part: str) -> list[dict[str, Any]]:
+    """The schema's designated array is the only designated part in the crate."""
+    stored: list[dict[str, Any]] = []
+    for part in parts:
+        item = dict(part)
+        item["designated"] = item.get("name") == designated_part
+        stored.append(item)
+    return stored
+
+
+def _ro_crate(
+    resource_id: str, name: str, parts: list[dict[str, Any]], zarr: dict[str, Any]
+) -> dict[str, Any]:
+    """The crate points at the zarr, and each array points at its tiled URL."""
+    zarr_id = f"{zarr['path']}/"
+    arrays: list[dict[str, Any]] = []
+    designated_id = ""
+    for part in parts:
+        relative = array_path(str(part.get("name") or ""), zarr)
+        if relative is None or not part.get("asset_uri"):
+            continue
+        array_id = f"{zarr['path']}/{relative}"
+        arrays.append(
+            {
+                "@id": array_id,
+                "@type": "File",
+                "name": part["name"],
+                "encodingFormat": "application/x-tiled",
+                "contentUrl": part["asset_uri"],
+            }
+        )
+        if part.get("designated"):
+            designated_id = array_id
+    zarr_node: dict[str, Any] = {
+        "@id": zarr_id,
+        "@type": "Dataset",
+        "name": "scan zarr",
+        "encodingFormat": zarr["encoding_format"],
+        "hasPart": [{"@id": array["@id"]} for array in arrays],
+    }
+    if designated_id:
+        zarr_node["mainEntity"] = {"@id": designated_id}
     return {
         "@context": "https://w3id.org/ro/crate/1.1/context",
         "@graph": [
@@ -251,7 +297,11 @@ def _ro_crate(resource_id: str, name: str) -> dict[str, Any]:
                 "@type": "Dataset",
                 "identifier": resource_id,
                 "name": name,
+                "hasPart": [{"@id": zarr_id}],
+                "mainEntity": {"@id": zarr_id},
             },
+            zarr_node,
+            *arrays,
         ],
     }
 

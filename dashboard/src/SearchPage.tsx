@@ -20,6 +20,7 @@ export default function SearchPage() {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [message, setMessage] = useState("");
   const [pulled, setPulled] = useState("");
+  const [pulling, setPulling] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -45,12 +46,16 @@ export default function SearchPage() {
 
   async function onPull() {
     const ids = Object.keys(chosen).filter((id) => chosen[id]);
+    if (ids.length === 0 || pulling) return;
     setPulled("");
+    setPulling(true);
     try {
       await pull(ids);
       setPulled(ids.length + " pulled");
     } catch (error) {
       setPulled(error instanceof Error ? error.message : "Pull failed");
+    } finally {
+      setPulling(false);
     }
   }
 
@@ -138,8 +143,8 @@ export default function SearchPage() {
             </tbody>
           </table>
           <div className="xfm-action-row">
-            <button className="xfm-action" type="button" onClick={onPull}>
-              Pull selected
+            <button className="xfm-action" type="button" onClick={onPull} disabled={pulling}>
+              {pulling ? "Pulling" : "Pull selected"}
             </button>
             {pulled && <p className="xfm-status">{pulled}</p>}
           </div>

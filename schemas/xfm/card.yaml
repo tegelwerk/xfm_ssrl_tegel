@@ -1,0 +1,16 @@
+schema_id: https://w3id.org/tegel/xfm/raw
+title: scan_name
+fields:
+  - name: sample_code
+    label: Sample
+  - name: study
+    label: Campaign
+  - name: energy_kev
+    label: Energy (keV)
+  - name: map_shape
+    label: Map
+visual:
+  array: total_counts
+  crop:
+    height: 200
+    width: 200

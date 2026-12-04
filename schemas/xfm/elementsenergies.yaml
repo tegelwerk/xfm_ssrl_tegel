@@ -1,0 +1,58 @@
+energy_units: keV
+elements:
+  - label: "S Kα"
+    energy: 2.3078
+    edge: 2.4720
+    edge_label: "S K-edge"
+  - label: "Cl Kα"
+    energy: 2.6224
+    edge: 2.8224
+    edge_label: "Cl K-edge"
+  - label: "Ar Kα"
+    energy: 2.9574
+    edge: 3.2060
+    edge_label: "Ar K-edge"
+  - label: "K Kα"
+    energy: 3.3138
+    edge: 3.6074
+    edge_label: "K K-edge"
+  - label: "Ca Kα"
+    energy: 3.6917
+    edge: 4.0381
+    edge_label: "Ca K-edge"
+  - label: "Ti Kα"
+    energy: 4.5109
+    edge: 4.9664
+    edge_label: "Ti K-edge"
+  - label: "Mn Kα"
+    energy: 5.8987
+    edge: 6.5390
+    edge_label: "Mn K-edge"
+  - label: "Fe Kα"
+    energy: 6.4039
+    edge: 7.1120
+    edge_label: "Fe K-edge"
+  - label: "Co Kα"
+    energy: 6.9303
+    edge: 7.7089
+    edge_label: "Co K-edge"
+  - label: "Ni Kα"
+    energy: 7.4781
+    edge: 8.3328
+    edge_label: "Ni K-edge"
+  - label: "Cu Kα"
+    energy: 8.0478
+    edge: 8.9789
+    edge_label: "Cu K-edge"
+  - label: "Zn Kα"
+    energy: 8.6389
+    edge: 9.6586
+    edge_label: "Zn K-edge"
+  - label: "As Kα"
+    energy: 10.5436
+    edge: 11.8667
+    edge_label: "As K-edge"
+  - label: "Ba Lα"
+    energy: 4.4663
+    edge: 5.2470
+    edge_label: "Ba L3-edge"

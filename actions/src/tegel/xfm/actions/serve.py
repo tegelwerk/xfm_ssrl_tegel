@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import os
 import secrets
+import sqlite3
 import subprocess
 import sys
 import time
@@ -118,13 +119,14 @@ def stage(records: Path, output: Path, readable: list[Path], *, on_error: str = 
     print(f"Claimed {len(paths)} record(s) under {records}", flush=True)
     staging = output / "staging.db"
     catalog = output / "catalog.db"
-    _reset_catalog(catalog)
     error_log = output / "errors.jsonl"
     result = write_staging(
         paths, staging, on_error=on_error, error_log=error_log, roots=readable
     )
     for error in result.errors:
         print(f"skipped {error}", flush=True)
+    if not _catalog_ready(catalog):
+        _reset_catalog(catalog)
     merge_staging(str(staging), str(catalog))
     _reset_catalog(staging)
     print(f"Staged {result.staged}, skipped {result.skipped}; errors in {error_log}", flush=True)
@@ -631,3 +633,19 @@ def _reset_catalog(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     for candidate in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
         candidate.unlink(missing_ok=True)
+
+
+def _catalog_ready(path: Path) -> bool:
+    """A catalog can be merged only when it already has the tiled ``nodes`` table."""
+    if not path.is_file() or path.stat().st_size == 0:
+        return False
+    connection = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)
+    try:
+        row = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'nodes'"
+        ).fetchone()
+    except sqlite3.DatabaseError:
+        return False
+    finally:
+        connection.close()
+    return row is not None

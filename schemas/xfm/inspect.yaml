@@ -1,0 +1,34 @@
+schema_id: https://w3id.org/tegel/xfm/raw
+energies: elementsenergies.yaml
+# Pixels left out of every drawn map. Column 0 is a per-row sum, not a spatial pixel.
+# The stored arrays are not changed.
+precrop:
+  top: 0
+  left: 1
+  bottom: 0
+  right: 0
+# Labels that can be attached to a scan. Each entry has a name and a description.
+tags: []
+# Buttons above the map. choice one keeps a single option; many keeps any set.
+review:
+  - name: quality
+    label: Quality
+    choice: one
+    options:
+      - {name: weak, label: Weak}
+      - {name: strong, label: Strong}
+      - {name: corrupted, label: Corrupted}
+      - {name: missing, label: Missing}
+      - {name: baseline_issues, label: Baseline Issues}
+  - name: actions
+    label: Actions
+    choice: many
+    options:
+      - {name: smak-ready, label: SMAK-ready}
+      - {name: package, label: Package}
+# Classes a lasso can assign. Order is the stored label, starting at 0.
+classes:
+  - name: background
+    label: Background
+  - name: foreground
+    label: Foreground

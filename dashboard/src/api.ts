@@ -165,6 +165,49 @@ export async function saveProject(project: Partial<ProjectRecord>): Promise<Proj
   )) as ProjectRecord;
 }
 
+export type Placement = {
+  project_id: string;
+  project: string;
+  path: string[];
+  subproject: string;
+};
+
+export async function assignments(): Promise<Record<string, Placement[]>> {
+  const body = (await read(await fetch("/api/assignments"))) as {
+    assignments: Record<string, Placement[]>;
+  };
+  return body.assignments;
+}
+
+export async function assignScans(
+  ids: string[],
+  projectId: string,
+  path: string[],
+): Promise<Record<string, Placement[]>> {
+  const body = (await read(
+    await fetch("/api/assignments", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, project_id: projectId, path }),
+    }),
+  )) as { assignments: Record<string, Placement[]> };
+  return body.assignments;
+}
+
+export async function removeScans(
+  ids: string[],
+  projectId: string,
+): Promise<Record<string, Placement[]>> {
+  const body = (await read(
+    await fetch("/api/assignments", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, project_id: projectId }),
+    }),
+  )) as { assignments: Record<string, Placement[]> };
+  return body.assignments;
+}
+
 export async function activateProject(id: string, active: boolean): Promise<ProjectRecord> {
   return (await read(
     await fetch("/api/projects/" + encodeURIComponent(id) + "/active", {
@@ -173,6 +216,71 @@ export async function activateProject(id: string, active: boolean): Promise<Proj
       body: JSON.stringify({ active }),
     }),
   )) as ProjectRecord;
+}
+
+export type CardField = { name: string; label: string };
+
+export type CardForm = {
+  title: string;
+  title_label: string;
+  fields: CardField[];
+  visual: { array: string; part: string; role: string; crop: { height: number; width: number } } | null;
+};
+
+export async function card(): Promise<CardForm> {
+  return (await read(await fetch("/api/card"))) as CardForm;
+}
+
+export type InspectElement = {
+  label: string;
+  energy: number;
+  edge: number | null;
+  edge_label: string;
+};
+
+export type InspectTag = { name: string; description: string };
+
+export type MaskClass = { name: string; label: string; value: number };
+
+export type ReviewOption = { name: string; label: string };
+
+export type ReviewSection = {
+  name: string;
+  label: string;
+  choice: "one" | "many";
+  options: ReviewOption[];
+};
+
+export type ReviewRecord = { sections: Record<string, string[]>; note: string };
+
+export type InspectPrecrop = { top: number; left: number; bottom: number; right: number };
+
+export type InspectForm = {
+  energy_units: "keV" | "eV";
+  elements: InspectElement[];
+  precrop: InspectPrecrop;
+  tags: InspectTag[];
+  classes: MaskClass[];
+  review: ReviewSection[];
+  rejected: { label: string; reason: string }[];
+};
+
+export const NO_PRECROP: InspectPrecrop = { top: 0, left: 0, bottom: 0, right: 0 };
+
+export async function inspectForm(): Promise<InspectForm> {
+  return (await read(await fetch("/api/inspect"))) as InspectForm;
+}
+
+export async function review(id: string): Promise<ReviewRecord> {
+  return (await read(await fetch(`/api/local/review/${encodeURIComponent(id)}`))) as ReviewRecord;
+}
+
+export async function saveReview(id: string, record: ReviewRecord): Promise<ReviewRecord> {
+  return (await read(await fetch(`/api/local/review/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(record),
+  }))) as ReviewRecord;
 }
 
 export async function catalog(): Promise<Hit[]> {
@@ -184,14 +292,100 @@ export async function resource(id: string): Promise<Resource> {
   return (await read(await fetch("/api/local/resources/" + encodeURIComponent(id)))) as Resource;
 }
 
-export async function array(id: string, part: string, slice?: string): Promise<ArrayBuffer> {
+export async function array(
+  id: string,
+  part: string,
+  slice?: string,
+  signal?: AbortSignal,
+): Promise<ArrayBuffer> {
   const params = slice ? "?slice=" + encodeURIComponent(slice) : "";
   const response = await fetch(
     `/api/local/array/${encodeURIComponent(id)}/${encodeURIComponent(part)}${params}`,
+    { signal },
   );
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error((body as { detail?: string }).detail || response.statusText);
   }
   return response.arrayBuffer();
+}
+
+export type StoredClassifier = {
+  name: string;
+  slug: string;
+  scan_id: string;
+  classes: string[];
+  channels: number;
+  threshold: number;
+  sigma: number;
+  dilate: number;
+};
+
+export type MaskRegion = { class: string; points: { row: number; col: number }[] };
+
+export type FittedMask = {
+  height: number;
+  width: number;
+  threshold: number;
+  intercept: number;
+  classes: string[];
+  weights: string;
+  score: Float32Array;
+  name?: string;
+  sigma?: number;
+  dilate?: number;
+};
+
+export async function classifiers(): Promise<StoredClassifier[]> {
+  const body = (await read(await fetch("/api/classifiers"))) as { classifiers: StoredClassifier[] };
+  return body.classifiers;
+}
+
+export async function fitClassifier(id: string, regions: MaskRegion[]): Promise<FittedMask> {
+  const body = (await read(await fetch(`/api/local/classifier/${encodeURIComponent(id)}/fit`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ regions }),
+  }))) as Omit<FittedMask, "score"> & { score: string };
+  return { ...body, score: decodeFloats(body.score) };
+}
+
+export async function saveClassifier(
+  id: string,
+  fitted: Pick<FittedMask, "weights" | "intercept" | "threshold"> & { sigma: number; dilate: number },
+  name: string,
+): Promise<{ slug: string; name: string; scan_id: string }> {
+  return (await read(await fetch(`/api/local/classifier/${encodeURIComponent(id)}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, ...fitted }),
+  }))) as { slug: string; name: string; scan_id: string };
+}
+
+export async function applyClassifier(id: string, scanId: string, slug: string): Promise<FittedMask> {
+  const body = (await read(await fetch(`/api/local/classifier/${encodeURIComponent(id)}/apply`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ scan_id: scanId, slug }),
+  }))) as Omit<FittedMask, "score" | "weights" | "intercept"> & { score: string };
+  return { ...body, weights: "", intercept: 0, score: decodeFloats(body.score) };
+}
+
+export async function saveMask(id: string, height: number, width: number, labels: Uint8Array): Promise<void> {
+  await read(await fetch(`/api/local/mask/${encodeURIComponent(id)}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ height, width, labels: encodeBytes(labels) }),
+  }));
+}
+
+function decodeFloats(payload: string): Float32Array {
+  const bytes = Uint8Array.from(atob(payload), (char) => char.charCodeAt(0));
+  return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+}
+
+function encodeBytes(bytes: Uint8Array): string {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 1) text += String.fromCharCode(bytes[i]);
+  return btoa(text);
 }

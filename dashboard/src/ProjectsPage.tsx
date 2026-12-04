@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, createContext, useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Paper } from "@blueskyproject/finch";
+import { useClassifiers } from "./classifiers";
 import {
   activateProject,
   projectForm,
@@ -152,7 +153,7 @@ export function ProjectSearch() {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="name, description, or person"
+              placeholder="name, description, person, or classifier"
             />
           </label>
         </div>
@@ -182,6 +183,7 @@ export function ProjectSearch() {
           </div>
         ))}
       </div>
+      <Classifiers query={query} />
     </Paper>
   );
 }
@@ -237,8 +239,67 @@ export function ProjectConstruct() {
           {saved && <p className="xfm-status">{saved}</p>}
         </div>
       </form>
+      <Classifiers />
     </Paper>
   );
+}
+
+function Classifiers({ query = "" }: { query?: string }) {
+  const { items, active, retrieve, refresh } = useClassifiers();
+  useEffect(() => {
+    refresh().catch(() => undefined);
+  }, [refresh]);
+  const shown = items.filter((item) => matchesClassifier(item, query));
+  return (
+    <section className="xfm-setup-section">
+      <div className="xfm-action-row">
+        <h3 className="xfm-section-title">Classifiers</h3>
+        <button className="xfm-action" type="button" onClick={() => refresh().catch(() => undefined)}>
+          Refresh
+        </button>
+      </div>
+      <p className="xfm-section-note">
+        LDA foreground/background classifiers saved from a lasso. Retrieve one, then apply it on the Zarr tab.
+      </p>
+      <ul className="xfm-lasso-list">
+        {shown.map((item) => (
+          <li key={`${item.scan_id}:${item.slug}`}>
+            <strong>{item.name}</strong>
+            <span>{classifierKind(item.classes)} · {item.channels} channels</span>
+            <button
+              type="button"
+              className={active?.slug === item.slug && active.scan_id === item.scan_id ? "xfm-action is-on" : "xfm-action"}
+              onClick={() => retrieve(item)}
+            >
+              Retrieve
+            </button>
+          </li>
+        ))}
+        {shown.length === 0 && (
+          <li>{items.length === 0 ? "No classifiers saved yet." : "No classifiers match."}</li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+function classifierKind(classes: string[]): string {
+  const names = new Set(classes.map((name) => name.toLowerCase()));
+  if (names.has("foreground") && names.has("background")) return "LDA foreground/background";
+  if (classes.length === 0) return "LDA";
+  return `LDA ${classes.join(" / ")}`;
+}
+
+function matchesClassifier(
+  item: { name: string; slug: string; scan_id: string; classes: string[] },
+  query: string,
+): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return [item.name, item.slug, item.scan_id, classifierKind(item.classes), ...item.classes]
+    .join(" ")
+    .toLowerCase()
+    .includes(needle);
 }
 
 function SubprojectNodes({

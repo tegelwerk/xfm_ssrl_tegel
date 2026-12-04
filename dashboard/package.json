@@ -12,11 +12,14 @@
     "@blueskyproject/finch": "file:../../finch",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router": "^7.9.4"
+    "react-router": "^7.9.4",
+    "three": "0.187.0",
+    "uplot": "1.6.32"
   },
   "devDependencies": {
     "@types/react": "^18.3.24",
     "@types/react-dom": "^18.3.7",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^4.7.0",
     "typescript": "^5.9.2",
     "vite": "^6.3.5"

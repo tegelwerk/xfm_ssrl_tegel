@@ -8,10 +8,13 @@ it with its bearer token. The source token never leaves this process.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -22,9 +25,11 @@ import uvicorn
 import yaml
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from tegel.core.client.data import DataClient, DataClientError
+from tegel.xfm.library.assignments import AssignmentStore
+from tegel.xfm.library.cardform import load_card
 from tegel.xfm.library.envfile import (
     PROJECT,
     SOURCE,
@@ -34,8 +39,21 @@ from tegel.xfm.library.envfile import (
     source_link,
     write_link,
 )
+from tegel.xfm.library.inspectform import check_review, load_inspect
+from tegel.xfm.library.masker import (
+    classify,
+    crate_path,
+    list_classifiers,
+    load_classifier,
+    open_scan_cube,
+    product_root,
+    score_window,
+    write_classifier,
+    write_mask,
+)
 from tegel.xfm.library.projects import ProjectStore, load_project_form
 from tegel.xfm.library.pull import load_search_form, partition_search, pull_crates, within_ranges
+from tegel.xfm.library.review import read_review, write_review
 from tegel.xfm.library.setupform import load_setup_form
 
 HOST = "127.0.0.1"
@@ -45,6 +63,8 @@ SCHEMA = Path(__file__).resolve().parents[5] / "schemas" / "xfm" / "raw.yaml"
 SEARCH = Path(__file__).resolve().parents[5] / "schemas" / "xfm" / "search.yaml"
 SETUP = Path(__file__).resolve().parents[5] / "schemas" / "xfm" / "setup.yaml"
 PROJECTS = Path(__file__).resolve().parents[5] / "schemas" / "xfm" / "projects.yaml"
+CARD = Path(__file__).resolve().parents[5] / "schemas" / "xfm" / "card.yaml"
+INSPECT = Path(__file__).resolve().parents[5] / "schemas" / "xfm" / "inspect.yaml"
 TOKEN_ENV = "TEGEL_SOURCE_TOKEN"
 
 
@@ -72,6 +92,58 @@ class ActiveBody(BaseModel):
     active: bool
 
 
+class AssignBody(BaseModel):
+    ids: list[str]
+    project_id: str
+    path: list[str]
+
+
+class MaskPoint(BaseModel):
+    row: int
+    col: int
+
+
+class MaskRegion(BaseModel):
+    class_name: str = Field(alias="class")
+    points: list[MaskPoint]
+
+    model_config = {"populate_by_name": True}
+
+
+class FitBody(BaseModel):
+    regions: list[MaskRegion]
+
+
+class SaveClassifierBody(BaseModel):
+    name: str
+    weights: str
+    intercept: float
+    threshold: float
+    sigma: float = 1
+    dilate: int = 0
+
+
+class ApplyBody(BaseModel):
+    scan_id: str
+    slug: str
+
+
+class SaveMaskBody(BaseModel):
+    labels: str
+    height: int
+    width: int
+
+
+class ReviewBody(BaseModel):
+    sections: dict[str, list[str]]
+    note: str = ""
+
+
+class RemoveBody(BaseModel):
+    ids: list[str]
+    project_id: str
+
+
 class Library:
     """Owns the source link, the records directory, and the local server process."""
 
@@ -86,7 +158,12 @@ class Library:
         self.records.mkdir(parents=True, exist_ok=True)
         self.server_dir.mkdir(parents=True, exist_ok=True)
         self.projects = ProjectStore(self.server_dir / "projects")
+        self.assignments = AssignmentStore(self.server_dir / "assignments.json")
         self.process: subprocess.Popen[bytes] | None = None
+        self._restart_lock = threading.Lock()
+        self._restart_cv = threading.Condition(self._restart_lock)
+        self._restart_busy = False
+        self._restart_followers = 0
         self._source = source_link(self.dotenv)
         self._adopt_project()
 
@@ -183,8 +260,39 @@ class Library:
             self.local_port = port
 
     def restart(self) -> None:
-        """Stop the local server and start it again so it restages ``records``."""
+        """Stop the local server and start it again so it restages ``records``.
+
+        A pull that arrives while a restart is already running waits for that
+        restart, and the running one restages once more so the new crates are
+        included. It does not start a restart of its own.
+        """
+        with self._restart_cv:
+            if self._restart_busy:
+                self._restart_followers += 1
+                while self._restart_busy:
+                    self._restart_cv.wait()
+                return
+            self._restart_busy = True
+        try:
+            while True:
+                self._restart()
+                with self._restart_cv:
+                    if self._restart_followers == 0:
+                        self._restart_busy = False
+                        self._restart_cv.notify_all()
+                        return
+                    self._restart_followers = 0
+        except BaseException:
+            with self._restart_cv:
+                self._restart_busy = False
+                self._restart_followers = 0
+                self._restart_cv.notify_all()
+            raise
+
+    def _restart(self) -> None:
         self._stop()
+        token_path = self.server_dir / "token"
+        token_path.unlink(missing_ok=True)
         env = os.environ.copy()
         upstreams = self.output / "upstreams.yaml"
         if self._source and upstreams.is_file():
@@ -213,14 +321,29 @@ class Library:
     def _stop(self) -> None:
         process = self.process
         self.process = None
-        if process is None or process.poll() is not None:
-            return
-        process.terminate()
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=5)
+        pids: list[int] = []
+        if process is not None and process.poll() is None:
+            pids.append(process.pid)
+        listener = _listener(self.local_port)
+        if listener is not None and listener not in pids and listener != os.getpid():
+            pids.append(listener)
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                continue
+        deadline = time.monotonic() + 10
+        for pid in pids:
+            while time.monotonic() < deadline and _alive(pid):
+                time.sleep(0.1)
+            if not _alive(pid):
+                continue
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                continue
+            while time.monotonic() < deadline + 5 and _alive(pid):
+                time.sleep(0.1)
 
     def _wait_ready(self) -> None:
         token_path = self.server_dir / "token"
@@ -242,6 +365,28 @@ class Library:
                     return
             time.sleep(0.2)
         raise HTTPException(status_code=504, detail="Local server did not start")
+
+
+def _listener(port: int) -> int | None:
+    """Process id listening on ``port``, when ``ss`` can see it."""
+    result = subprocess.run(["ss", "-ltnp"], capture_output=True, text=True, check=False)
+    needle = f":{port}"
+    for line in result.stdout.splitlines():
+        if needle not in line or "pid=" not in line:
+            continue
+        try:
+            return int(line.split("pid=", 1)[1].split(",", 1)[0])
+        except ValueError:
+            return None
+    return None
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 def create_app(library: Library) -> FastAPI:
@@ -280,9 +425,52 @@ def create_app(library: Library) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    @app.get("/assignments")
+    def assignment_list() -> dict[str, Any]:
+        return {"assignments": library.assignments.visible(library.projects.search())}
+
+    @app.put("/assignments")
+    def put_assignments(body: AssignBody) -> dict[str, Any]:
+        ids = [item.strip() for item in body.ids if item.strip()]
+        if not ids:
+            raise HTTPException(status_code=400, detail="ids is required")
+        project = next(
+            (item for item in library.projects.search() if item["id"] == body.project_id.strip()),
+            None,
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Unknown project")
+        try:
+            library.assignments.assign(ids, project, body.path)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"assignments": library.assignments.visible(library.projects.search())}
+
+    @app.delete("/assignments")
+    def delete_assignments(body: RemoveBody) -> dict[str, Any]:
+        ids = [item.strip() for item in body.ids if item.strip()]
+        if not ids:
+            raise HTTPException(status_code=400, detail="ids is required")
+        try:
+            library.assignments.remove(ids, body.project_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"assignments": library.assignments.visible(library.projects.search())}
+
     @app.get("/setup")
     def setup() -> dict[str, Any]:
         return {"sections": _setup_sections(library)}
+
+    @app.get("/card")
+    def card() -> dict[str, Any]:
+        return load_card(CARD, SCHEMA)
+
+    @app.get("/inspect")
+    def inspect() -> dict[str, Any]:
+        try:
+            return load_inspect(INSPECT, SCHEMA)
+        except ValueError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     @app.get("/source")
     def source() -> dict[str, Any]:
@@ -344,7 +532,8 @@ def create_app(library: Library) -> FastAPI:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         finally:
             client.close()
-        library.restart()
+        if _needs_restage(library, written):
+            library.restart()
         return {"pulled": written}
 
     @app.get("/local/catalog")
@@ -359,6 +548,8 @@ def create_app(library: Library) -> FastAPI:
             descriptor = client.data(resource_id)
         except DataClientError as exc:
             raise HTTPException(status_code=exc.status_code or 502, detail=exc.message) from exc
+        except httpx.HTTPError as exc:
+            raise _local_down(exc) from exc
         finally:
             client.close()
         return {
@@ -384,11 +575,186 @@ def create_app(library: Library) -> FastAPI:
             payload = client.read_array(resource_id, part, slice)
         except DataClientError as exc:
             raise HTTPException(status_code=exc.status_code or 502, detail=exc.message) from exc
+        except httpx.HTTPError as exc:
+            raise _local_down(exc) from exc
         finally:
             client.close()
-        return Response(content=payload.data, media_type="application/octet-stream")
+        return Response(content=_plain_array(payload.data), media_type="application/octet-stream")
+
+    @app.get("/local/review/{resource_id}")
+    def review(resource_id: str) -> dict[str, Any]:
+        return read_review(_crate_or_400(resource_id))
+
+    @app.put("/local/review/{resource_id}")
+    def save_review(resource_id: str, body: ReviewBody) -> dict[str, Any]:
+        crate = _crate_or_400(resource_id)
+        try:
+            record = check_review(load_inspect(INSPECT, SCHEMA), body.sections, body.note)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        write_review(crate, record)
+        return record
+
+    @app.get("/classifiers")
+    def classifiers() -> dict[str, Any]:
+        return {"classifiers": list_classifiers(library.records)}
+
+    @app.post("/local/classifier/{resource_id}/fit")
+    def fit_classifier(resource_id: str, body: FitBody) -> dict[str, Any]:
+        names, crop = _mask_classes()
+        crate = _crate_or_400(resource_id)
+        client = library.local_client()
+        try:
+            fitted = classify(
+                _cube(crate, resource_id, client),
+                [region.model_dump(by_alias=True) for region in body.regions],
+                names,
+                top=crop["top"],
+                left=crop["left"],
+                bottom=crop["bottom"],
+                right=crop["right"],
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        finally:
+            client.close()
+        return _fitted_body(fitted)
+
+    @app.post("/local/classifier/{resource_id}")
+    def save_classifier(resource_id: str, body: SaveClassifierBody) -> dict[str, Any]:
+        names, _crop = _mask_classes()
+        crate = _crate_or_400(resource_id)
+        weights = np_from_b64(body.weights, "<f8")
+        try:
+            slug = write_classifier(
+                product_root(crate), body.name, weights, body.intercept, body.threshold, names,
+                sigma=body.sigma, dilate=body.dilate,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"slug": slug, "name": body.name.strip(), "scan_id": resource_id}
+
+    @app.post("/local/classifier/{resource_id}/apply")
+    def apply_classifier(resource_id: str, body: ApplyBody) -> dict[str, Any]:
+        _names, crop = _mask_classes()
+        crate = _crate_or_400(resource_id)
+        client = library.local_client()
+        try:
+            source = product_root(crate_path(library.records, body.scan_id))
+            stored = load_classifier(source, body.slug)
+            cube = _cube(crate, resource_id, client)
+            if int(cube.shape[0]) != stored["weights"].shape[0]:
+                raise HTTPException(
+                    status_code=400, detail="the classifier channels do not match this cube",
+                )
+            height = int(cube.shape[1]) - crop["top"] - crop["bottom"]
+            width = int(cube.shape[2]) - crop["left"] - crop["right"]
+            score = score_window(
+                cube, stored["weights"], stored["intercept"],
+                crop["top"], crop["left"], height, width,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        finally:
+            client.close()
+        return {
+            "height": height,
+            "width": width,
+            "threshold": stored["threshold"],
+            "sigma": stored["sigma"],
+            "dilate": stored["dilate"],
+            "classes": stored["classes"],
+            "name": stored["name"],
+            "score": base64.b64encode(np_bytes(score)).decode("ascii"),
+        }
+
+    @app.post("/local/mask/{resource_id}")
+    def save_mask(resource_id: str, body: SaveMaskBody) -> dict[str, str]:
+        _names, crop = _mask_classes()
+        crate = _crate_or_400(resource_id)
+        raw = base64.b64decode(body.labels)
+        expected = body.height * body.width
+        if len(raw) != expected:
+            raise HTTPException(status_code=400, detail="the mask size does not match the image")
+        labels = np_from_b64(body.labels, "|u1").reshape(body.height, body.width)
+        client = library.local_client()
+        try:
+            cube = _cube(crate, resource_id, client)
+            write_mask(
+                product_root(crate), labels,
+                top=crop["top"], left=crop["left"],
+                full_height=int(cube.shape[1]), full_width=int(cube.shape[2]),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        finally:
+            client.close()
+        return {"part": "mask"}
+
+    def _mask_classes() -> tuple[list[str], dict[str, int]]:
+        form = load_inspect(INSPECT, SCHEMA)
+        names = [str(item["name"]) for item in form["classes"]]
+        if len(names) != 2:
+            raise HTTPException(status_code=400, detail="the masker needs exactly two classes")
+        return names, form["precrop"]
+
+    def _crate_or_400(scan_id: str) -> Path:
+        try:
+            return crate_path(library.records, scan_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def _cube(crate: Path, scan_id: str, client: DataClient) -> Any:
+        def fetch(expr: str) -> bytes:
+            try:
+                payload = client.read_array(scan_id, "mca-0", expr)
+            except DataClientError as exc:
+                raise ValueError(exc.message) from exc
+            except httpx.HTTPError as exc:
+                raise ValueError("the cube could not be read") from exc
+            return _plain_array(payload.data)
+
+        return open_scan_cube(crate, fetch)
 
     return app
+
+
+def _fitted_body(fitted: dict[str, Any]) -> dict[str, Any]:
+    import numpy as np
+
+    weights = np.asarray(fitted["weights"], dtype="<f8")
+    score = np.asarray(fitted["score"], dtype="<f4")
+    return {
+        "height": fitted["height"],
+        "width": fitted["width"],
+        "threshold": fitted["threshold"],
+        "intercept": fitted["intercept"],
+        "classes": fitted["classes"],
+        "weights": base64.b64encode(weights.tobytes()).decode("ascii"),
+        "score": base64.b64encode(score.tobytes()).decode("ascii"),
+    }
+
+
+def np_from_b64(payload: str, dtype: str) -> Any:
+    import numpy as np
+
+    return np.frombuffer(base64.b64decode(payload), dtype=dtype).copy()
+
+
+def np_bytes(values: Any) -> bytes:
+    import numpy as np
+
+    return np.asarray(values, dtype="<f4").tobytes()
+
+
+def _plain_array(payload: bytes) -> bytes:
+    """Array bodies are raw values. Larger slices arrive zstd-compressed, without a header."""
+    if not payload.startswith(b"\x28\xb5\x2f\xfd"):
+        return payload
+    import zstandard
+
+    with zstandard.ZstdDecompressor().stream_reader(payload) as reader:
+        return reader.read()
 
 
 def main() -> None:
@@ -407,11 +773,27 @@ def main() -> None:
         library.close()
 
 
+def _needs_restage(library: Library, ids: list[str]) -> bool:
+    """A pull restages only when a written crate is not already in the catalog."""
+    try:
+        found = _search(library.local_client(), {})
+    except HTTPException:
+        return True
+    present = {hit["id"] for hit in found["hits"]}
+    return any(item not in present for item in ids)
+
+
+def _local_down(exc: httpx.HTTPError) -> HTTPException:
+    return HTTPException(status_code=503, detail="Local server is not responding")
+
+
 def _search(client: DataClient, filters: dict[str, str]) -> dict[str, Any]:
     try:
         result = client.search(filters)
     except DataClientError as exc:
         raise HTTPException(status_code=exc.status_code or 502, detail=exc.message) from exc
+    except httpx.HTTPError as exc:
+        raise _local_down(exc) from exc
     finally:
         client.close()
     return {

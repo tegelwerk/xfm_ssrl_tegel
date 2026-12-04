@@ -17,6 +17,7 @@ from tegel.core.contracts.resources import DataDescriptor, DataPart, Resource, S
 from tegel.core.contracts.types import ResourceType
 from tegel.core.plugins import Extractor, ProcessedDataPackage
 from tegel.xfm.dataserver.typeid import derive, is_typeid
+from tegel.xfm.dataserver.zarrfile import load_zarr
 
 SCHEMA_ID = "https://w3id.org/tegel/xfm/raw"
 CRATE_PROFILE = "https://w3id.org/tegel/xfm/raw-scan/0.1"
@@ -51,6 +52,7 @@ FIELDS = (
 )
 
 ZARR_MEDIA_TYPE = "application/x-zarr"
+ZARR_SCHEMA = Path(__file__).resolve().parents[5] / "schemas" / "xfm" / "raw.yaml"
 
 
 class RawScanExtractor(Extractor):
@@ -155,12 +157,16 @@ class RawScanReader:
         levels = _multiscale_paths(image)
         for path in levels:
             parts.append(_array_part(f"mca-{path}", image / path, title=f"MCA cube level {path}"))
-        for group in ("scalers", "quicklook"):
+        for group in ("scalers", "quicklook", "masks", "classifiers"):
             for array_dir, _header in _arrays(image / group, depth=1):
                 name = array_dir.name
                 parts.append(
-                    _array_part(name, array_dir, designated=(name == "total_counts"),
-                                title=f"{group}/{name}")
+                    _array_part(
+                        name,
+                        array_dir,
+                        designated=(name == _designated_part()),
+                        title=f"{group}/{name}",
+                    )
                 )
         energy = image / "energy_ev"
         if energy.is_dir():
@@ -178,6 +184,9 @@ class RawScanReader:
                     title="aims-leaf record",
                 )
             )
+        review = _review_part(crate)
+        if review is not None:
+            parts.append(review)
         _unique(parts)
         payload = DataPart(
             name="payload",
@@ -209,6 +218,9 @@ def _describe_remote(crate: Path, uri: str) -> DataDescriptor:
                 data_type=item.get("data_type"),
             )
         )
+    for group in ("classifiers", "masks"):
+        for array_dir, _header in _arrays(crate / group, depth=1):
+            parts.append(_array_part(array_dir.name, array_dir, title=f"{group}/{array_dir.name}"))
     record = crate / RECORD_FILE
     if record.is_file():
         parts.append(
@@ -220,6 +232,9 @@ def _describe_remote(crate: Path, uri: str) -> DataDescriptor:
                 title="aims-leaf record",
             )
         )
+    review = _review_part(crate)
+    if review is not None:
+        parts.append(review)
     _unique(parts)
     return DataDescriptor(
         parts=parts,
@@ -232,12 +247,30 @@ def _describe_remote(crate: Path, uri: str) -> DataDescriptor:
     )
 
 
+def _review_part(crate: Path) -> DataPart | None:
+    path = crate / "review.json"
+    if not path.is_file():
+        return None
+    return DataPart(
+        name="review",
+        family=StructureFamily.bytes,
+        media_type="application/json",
+        asset_uri=path.resolve().as_uri(),
+        title="inspect review",
+    )
+
+
 def _remote_part(crate_dir: Path, name: str) -> dict[str, Any] | None:
     body = _json(crate_dir / REMOTE_PARTS) or {}
     for item in body.get("parts") or []:
         if isinstance(item, dict) and item.get("name") == name:
             return item
     return None
+
+
+def _designated_part() -> str:
+    """Server name of the one assembled array ``raw.yaml`` marks designated."""
+    return load_zarr(ZARR_SCHEMA)["designated_part"]
 
 
 def _array_part(name: str, directory: Path, *, designated: bool = False,

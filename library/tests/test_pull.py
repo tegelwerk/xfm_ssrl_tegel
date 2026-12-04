@@ -47,7 +47,12 @@ def test_write_crate_is_a_proxy_scan(tmp_path: Path) -> None:
     assert parts["mca-0"].remote == "proxy"
     assert parts["mca-0"].family is StructureFamily.array
     crate_json = json.loads((crate / "ro-crate-metadata.json").read_text(encoding="utf-8"))
-    assert crate_json["@graph"][1]["identifier"] == crate.name
+    graph = {item["@id"]: item for item in crate_json["@graph"]}
+    assert graph["./"]["identifier"] == crate.name
+    assert graph["./"]["mainEntity"]["@id"] == "scan.ome.zarr/"
+    tiled = graph["scan.ome.zarr/0"]
+    assert tiled["encodingFormat"] == "application/x-tiled"
+    assert tiled["contentUrl"].endswith("/mca-0")
 
 
 def test_search_labels_come_from_the_xfm_schema() -> None:

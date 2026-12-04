@@ -49,6 +49,509 @@
   margin-bottom: 1.25rem;
 }
 
+.xfm-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.xfm-card {
+  width: 280px;
+  margin: 0;
+  font: inherit;
+  padding: 0.85rem 1rem 1rem;
+  text-align: left;
+  color: #07304b;
+  background: #ffffff;
+  border: 1px solid #bae6fd;
+  border-radius: 0.5rem;
+  box-shadow: 0 8px 20px rgba(7, 48, 75, 0.08);
+  cursor: pointer;
+}
+
+.xfm-card.is-selected {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px #0284c7;
+}
+
+.xfm-assign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.85rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.xfm-assign label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.xfm-assign select {
+  min-width: 10rem;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  color: #07304b;
+}
+
+.xfm-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.45rem !important;
+  margin-right: 0.5rem;
+  font-size: 0.95rem !important;
+}
+
+.xfm-places {
+  margin: 0 0 0.55rem;
+  padding: 0;
+  list-style: none;
+  color: #0c4a6e;
+  font-weight: 700;
+}
+
+.xfm-zarr h2 {
+  margin: 0 0 0.6rem;
+  color: #0c4a6e;
+}
+
+.xfm-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0 0 0.9rem;
+  padding: 0.85rem 0.95rem 0.95rem;
+  background: #ffffff;
+  border: 1px solid #64748b;
+  border-radius: 0.35rem;
+}
+
+.xfm-viewer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.85rem 1rem;
+}
+
+.xfm-viewer-tools .xfm-assign {
+  margin-bottom: 0;
+}
+
+.xfm-viewer .xfm-section-note {
+  margin: 0;
+  text-align: left;
+}
+
+.xfm-viewer-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 1fr);
+  gap: 0.85rem;
+  align-items: start;
+}
+
+.xfm-heatmap {
+  position: relative;
+  height: 420px;
+  background: #e0f2fe;
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+
+.xfm-heatmap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+
+.xfm-cross {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.xfm-cross::before,
+.xfm-cross::after {
+  content: "";
+  position: absolute;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #07304b;
+}
+
+.xfm-cross::before {
+  width: 1px;
+  height: 14px;
+  left: 0;
+  top: -7px;
+}
+
+.xfm-cross::after {
+  width: 14px;
+  height: 1px;
+  left: -7px;
+  top: 0;
+}
+
+.xfm-readout,
+.xfm-heat-label {
+  position: absolute;
+  pointer-events: none;
+  color: #07304b;
+  background: rgba(255, 255, 255, 0.88);
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.75rem;
+}
+
+.xfm-readout {
+  left: 0.4rem;
+  top: 0.4rem;
+}
+
+.xfm-heat-label {
+  left: 0.4rem;
+  bottom: 0.4rem;
+  font-weight: 700;
+}
+
+.xfm-colorbar {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.45rem;
+  width: 14px;
+  height: calc(100% - 1.2rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.xfm-colorbar div {
+  position: absolute;
+  inset: 0.9rem 0;
+  border-radius: 0.15rem;
+}
+
+.xfm-colorbar span {
+  position: relative;
+  z-index: 1;
+  margin-left: 16px;
+  font-size: 0.7rem;
+  color: #07304b;
+}
+
+.xfm-axis {
+  position: absolute;
+  pointer-events: none;
+  font-size: 0.7rem;
+  color: #0369a1;
+}
+
+.xfm-axis-x0 { left: 0.3rem; bottom: 0.15rem; }
+.xfm-axis-x1 { right: 2rem; bottom: 0.15rem; }
+.xfm-axis-y0 { left: 0.3rem; top: 0.15rem; }
+.xfm-axis-y1 { left: 0.3rem; bottom: 1.1rem; }
+
+.xfm-spectrum-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.xfm-spectrum {
+  height: 280px;
+  background: #ffffff;
+}
+
+.xfm-annotations {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin: 0 0 0.9rem;
+  padding: 0.8rem 0.95rem 0.9rem;
+  border: 1px solid #64748b;
+  border-radius: 0.35rem;
+  background: #ffffff;
+}
+
+.xfm-annotations h3 {
+  margin: 0;
+  color: #0c4a6e;
+  font-size: 0.95rem;
+}
+
+.xfm-annotation-group {
+  margin: 0;
+  padding: 0.35rem 0 0;
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+}
+
+.xfm-annotation-group legend {
+  padding: 0 0.35rem 0 0;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.xfm-tick {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  color: #07304b;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.xfm-tick input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: #0369a1;
+}
+
+.xfm-note-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.xfm-note {
+  width: 100%;
+  min-width: 12rem;
+  min-height: 4.5rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  resize: both;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #64748b;
+  border-radius: 0.25rem;
+  background: #ffffff;
+  color: #07304b;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.xfm-annotation-save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.xfm-annotation-save .xfm-action {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.xfm-annotation-save .xfm-section-note {
+  margin: 0;
+}
+
+.xfm-mask-toggle {
+  margin: 0 0 0.2rem;
+}
+
+.xfm-lasso {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.xfm-mask {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 0.85rem 1.1rem;
+  margin: 0 0 0.4rem;
+  padding: 0.85rem 0.95rem 0.95rem;
+  align-items: start;
+  background: #ffffff;
+  border: 1px solid #64748b;
+  border-radius: 0.35rem;
+}
+
+.xfm-mask .xfm-action {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.95rem;
+}
+
+.xfm-mask-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.xfm-mask-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.xfm-mask-col h3 {
+  margin: 0;
+  color: #0c4a6e;
+  font-size: 0.85rem;
+}
+
+.xfm-mask-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: end;
+}
+
+.xfm-mask-count {
+  color: #0c4a6e;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding-bottom: 0.35rem;
+}
+
+.xfm-mask .xfm-section-note {
+  margin: 0;
+  font-weight: 400;
+}
+
+.xfm-mask input[type="range"] {
+  width: 100%;
+  accent-color: #0369a1;
+}
+
+@media (max-width: 1100px) {
+  .xfm-mask { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 700px) {
+  .xfm-mask { grid-template-columns: 1fr; }
+}
+
+.xfm-lasso-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: end;
+  margin: 0.4rem 0 0.8rem;
+}
+
+.xfm-mask label,
+.xfm-lasso-list {
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.xfm-mask label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.xfm-mask input,
+.xfm-mask select,
+.xfm-lasso-list button {
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: #07304b;
+}
+
+.xfm-lasso-list {
+  list-style: none;
+  padding: 0;
+}
+
+.xfm-lasso-list li {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.xfm-action.is-on {
+  background: #0c4a6e;
+  color: #ffffff;
+}
+
+.xfm-element {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.xfm-element select {
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  color: #07304b;
+}
+
+.xfm-action.xfm-remove {
+  background: #ffffff;
+  color: #9f1239;
+  border: 1px solid #9f1239;
+}
+
+.xfm-action.xfm-remove:hover {
+  background: #fff1f2;
+}
+
+.xfm-action:disabled,
+.xfm-action.xfm-remove:disabled {
+  background: #94a3b8;
+  color: #ffffff;
+  border-color: #94a3b8;
+  cursor: default;
+}
+
+.xfm-card h3 {
+  margin: 0;
+  color: #0c4a6e;
+  font-size: 1.05rem;
+}
+
+.xfm-card canvas {
+  display: block;
+  width: 100%;
+  height: 140px;
+  margin: 0.55rem 0 0.7rem;
+  background: #e0f2fe;
+  border-radius: 0.25rem;
+}
+
+.xfm-card dl {
+  margin: 0;
+}
+
+.xfm-card dt {
+  margin-top: 0.35rem;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.xfm-card dd {
+  margin: 0;
+}
+
 .xfm-setup-section + .xfm-setup-section {
   margin-top: 2rem;
 }

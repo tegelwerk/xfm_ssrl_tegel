@@ -6,7 +6,8 @@ description: >-
   producer (an OME-Zarr scan crate). Every slot is a projection of the crate's
   aims-leaf Dataset record (aims-leaf.json); `aims_leaf` names the source path.
   Slots marked `aims_leaf_gap` have no aims-leaf home yet and come from the
-  OME-Zarr attributes.
+  OME-Zarr attributes. Class ScanZarr is the produced zarr file; `zarr.arrays`
+  names the assembled arrays inside it, and exactly one of them is designated.
 prefixes:
   aimsleaf: https://w3id.org/aims-leaf/
   linkml: https://w3id.org/linkml/
@@ -120,3 +121,57 @@ classes:
         description: raster step "<y>x<x>" in micrometres
         annotations:
           aims_leaf_gap: "no slot; from the OME-Zarr attributes xfm.step_size_um"
+  ZarrArray:
+    description: One assembled array inside the scan zarr
+    attributes:
+      name:
+        range: string
+        description: name used to pick this array
+      path:
+        range: string
+        description: path of the array inside the zarr
+      part:
+        range: string
+        description: name the server uses when it serves this array
+      role:
+        range: string
+        description: what this array is
+      designated:
+        range: boolean
+        description: the one array the crate marks as its designated item
+  ScanZarr:
+    description: >-
+      The OME-Zarr file produced for one scan. The RO-Crate points at this
+      file, and its designated array is the item taken from that file.
+    attributes:
+      path:
+        range: string
+        description: scan.ome.zarr, the zarr directory in the crate
+      encoding_format:
+        range: string
+        description: application/x-zarr
+      arrays:
+        range: ZarrArray
+        multivalued: true
+        description: assembled arrays; pick one as the designated item
+zarr:
+  path: scan.ome.zarr
+  encoding_format: application/x-zarr
+  arrays:
+    - name: mca
+      path: "{level}"
+      part: "mca-{level}"
+      role: spectral cube (c, y, x)
+    - name: energy_ev
+      path: energy_ev
+      part: energy_ev
+      role: emission energy (eV) of each MCA channel
+    - name: scaler
+      path: "scalers/{name}"
+      part: "{name}"
+      role: per-pixel beamline scaler
+    - name: total_counts
+      path: quicklook/total_counts
+      part: total_counts
+      role: sum of the MCA cube
+      designated: true
